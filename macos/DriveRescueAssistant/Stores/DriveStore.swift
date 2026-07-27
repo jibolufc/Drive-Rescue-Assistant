@@ -11,6 +11,7 @@ final class DriveStore {
     var destinationPath: String = ""
     var extractionScope: ExtractionScope = .all
     var compressOutput = false
+    var verifyCopies = false
     var activityLog: String = "Connect or select a drive to begin."
     var extractionMode: ExtractionMode = .idle
     var extractionSummary = ExtractionSummary()
@@ -288,7 +289,11 @@ final class DriveStore {
         }
         extractionMode = dryRun ? .previewing : .extracting
         isCancellingExtraction = false
-        extractionSummary = ExtractionSummary(compressed: compressOutput, dryRun: dryRun)
+        extractionSummary = ExtractionSummary(
+            compressed: compressOutput,
+            verifyCopies: verifyCopies,
+            dryRun: dryRun
+        )
         extractionProgress = ExtractionProgressState(phase: dryRun ? "planning" : "preparing")
         extractionErrorMessage = nil
         if dryRun {
@@ -320,7 +325,8 @@ final class DriveStore {
                 dryRun: dryRun,
                 scope: extractionScope,
                 compress: compressOutput,
-                selectionFile: selectionFile
+                selectionFile: selectionFile,
+                verifyCopies: verifyCopies
             )
             extractionRunner = runner
             let output = try await runner.run { [weak self] line in
@@ -330,7 +336,12 @@ final class DriveStore {
             }
             extractionRunner = nil
             stopExtractionTimer()
-            extractionSummary = Self.parseExtractionSummary(from: output, compressed: compressOutput, dryRun: dryRun)
+            extractionSummary = Self.parseExtractionSummary(
+                from: output,
+                compressed: compressOutput,
+                verifyCopies: verifyCopies,
+                dryRun: dryRun
+            )
             if dryRun {
                 previewFiles = Self.parsePreviewFiles(from: output)
                 selectAllPreviewFiles()
@@ -428,6 +439,9 @@ final class DriveStore {
         extractionSummary.filesCopied = event.filesCopied ?? extractionSummary.filesCopied
         extractionSummary.filesSkipped = event.filesSkipped ?? extractionSummary.filesSkipped
         extractionSummary.filesFailed = event.filesFailed ?? extractionSummary.filesFailed
+        extractionSummary.filesVerified = event.filesVerified ?? extractionSummary.filesVerified
+        extractionSummary.filesVerificationFailed =
+            event.filesVerificationFailed ?? extractionSummary.filesVerificationFailed
         extractionSummary.bytesPlanned = event.bytesPlanned ?? extractionSummary.bytesPlanned
         extractionSummary.bytesCopied = event.bytesCopied ?? extractionSummary.bytesCopied
         extractionSummary.archivePath = event.archivePath
@@ -453,8 +467,17 @@ final class DriveStore {
         return files
     }
 
-    private static func parseExtractionSummary(from output: String, compressed: Bool, dryRun: Bool) -> ExtractionSummary {
-        var summary = ExtractionSummary(compressed: compressed, dryRun: dryRun)
+    private static func parseExtractionSummary(
+        from output: String,
+        compressed: Bool,
+        verifyCopies: Bool,
+        dryRun: Bool
+    ) -> ExtractionSummary {
+        var summary = ExtractionSummary(
+            compressed: compressed,
+            verifyCopies: verifyCopies,
+            dryRun: dryRun
+        )
         for rawLine in output.split(separator: "\n") {
             let line = String(rawLine).trimmingCharacters(in: .whitespacesAndNewlines)
             if line.hasPrefix("DRA_EVENT "),
@@ -470,6 +493,9 @@ final class DriveStore {
                 summary.filesCopied = event.filesCopied ?? summary.filesCopied
                 summary.filesSkipped = event.filesSkipped ?? summary.filesSkipped
                 summary.filesFailed = event.filesFailed ?? summary.filesFailed
+                summary.filesVerified = event.filesVerified ?? summary.filesVerified
+                summary.filesVerificationFailed =
+                    event.filesVerificationFailed ?? summary.filesVerificationFailed
                 summary.bytesPlanned = event.bytesPlanned ?? summary.bytesPlanned
                 summary.bytesCopied = event.bytesCopied ?? summary.bytesCopied
                 summary.archivePath = event.archivePath
@@ -488,6 +514,10 @@ final class DriveStore {
                 summary.filesSkipped = valueAfterColon(line)
             } else if line.hasPrefix("Files failed:") {
                 summary.filesFailed = valueAfterColon(line)
+            } else if line.hasPrefix("Files verified:") {
+                summary.filesVerified = valueAfterColon(line)
+            } else if line.hasPrefix("Verification failures:") {
+                summary.filesVerificationFailed = valueAfterColon(line)
             } else if line.hasPrefix("Bytes planned:") {
                 summary.bytesPlanned = bytesValueAfterColon(line)
             } else if line.hasPrefix("Bytes copied:") {
@@ -508,6 +538,9 @@ final class DriveStore {
             lines.append("Bytes copied: \(ByteFormatter.string(summary.bytesCopied))")
         } else if summary.bytesPlanned > 0 {
             lines.append("Bytes planned: \(ByteFormatter.string(summary.bytesPlanned))")
+        }
+        if let verificationSummary = summary.verificationSummary {
+            lines.append(verificationSummary)
         }
         if let archivePath = summary.archivePath, !archivePath.isEmpty {
             lines.append("Archive: \(archivePath)")

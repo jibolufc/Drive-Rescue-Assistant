@@ -1,6 +1,6 @@
 # Drive Rescue Assistant Product Roadmap
 
-Last reviewed: 24 July 2026
+Last reviewed: 27 July 2026
 
 ## Product Lines
 
@@ -14,9 +14,10 @@ Drive Rescue Assistant should grow through three clear capability levels instead
 
 The simple workflow remains the default even after advanced editions exist.
 
-## Current Position: v0.4.0 Release Candidate
+## Current Position: v0.5.0 Development
 
-Status: usability beta implementation complete; release validation in progress.
+Status: v0.4.0-beta is available to testers. Reliable Rescue work has started
+in the shared cross-platform extraction engine.
 
 Implemented:
 
@@ -74,9 +75,11 @@ Exit criteria:
 
 Goal: make long extractions dependable.
 
+- Add optional SHA-256 verification for folder copies and record each digest in
+  the local report. Initial implementation is complete; ZIP verification remains
+  gated until archive-entry verification is tested.
 - Resume interrupted folder extraction.
 - Record a recovery manifest without storing private file contents.
-- Add optional SHA-256 verification of copied files.
 - Add conflict choices: skip, rename, or replace.
 - Detect source disconnection and resume after reconnection where safe.
 - Add duplicate and already-recovered indicators.
@@ -108,6 +111,42 @@ Exit criteria:
 - Mac Store build passes sandbox testing on a clean user account.
 - Microsoft Store package passes Partner Center package validation.
 - Store builds do not request administrator or root access.
+
+## v0.7.0: Cross-Platform Hardening
+
+Goal: make supported behavior consistent and diagnosable on clean machines.
+
+- Normalize error codes and plain-language recovery guidance across platforms.
+- Add safe diagnostic export with app, OS, filesystem, and operation metadata.
+- Add automatic source-disconnection detection and reconnection guidance in
+  each desktop interface.
+- Test long paths, Unicode names, permissions, sparse files, and large files.
+- Add deterministic integration tests for APFS, HFS+, exFAT, FAT32, and
+  NTFS-readable scenarios where each operating system supports them.
+- Add package startup and extraction smoke tests to release automation.
+
+Exit criteria:
+
+- Equivalent jobs produce equivalent reports on macOS, Windows, and Linux.
+- Diagnostic exports exclude recovered contents and require explicit user action.
+- Clean-machine smoke tests pass for every supported package.
+
+## v0.8.0: Release Experience
+
+Goal: make installation, support, and feedback ready for public users.
+
+- Add About, version, privacy, support, and licence surfaces in every interface.
+- Add an opt-in tester feedback path that does not upload drive data.
+- Finalize first-run safety wording and installation guidance.
+- Complete store screenshots, listing copy, privacy URLs, and support URLs.
+- Add update-path documentation for GitHub, Mac App Store, and Microsoft Store.
+- Run accessibility, high-contrast, keyboard, and screen-reader review.
+
+Exit criteria:
+
+- A non-technical tester can install, complete a rescue, find the report, and
+  send useful feedback without private file contents being collected.
+- Store and direct-download descriptions match the capabilities of each build.
 
 ## v0.9.0: Public Release Candidate
 

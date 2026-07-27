@@ -53,6 +53,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Choose which file group to extract.",
     )
     extract.add_argument("--compress", action="store_true", help="Write matched files into a ZIP archive.")
+    extract.add_argument(
+        "--verify-copies",
+        action="store_true",
+        help="Verify each folder copy with SHA-256 and include its digest in the report.",
+    )
     extract.add_argument("--report-dir", help="Where JSON reports are written. Defaults to a folder in the destination.")
     extract.add_argument("--events-json", action="store_true", help=argparse.SUPPRESS)
     extract.add_argument("--selection-file", help=argparse.SUPPRESS)
@@ -132,6 +137,7 @@ def command_extract(args: argparse.Namespace) -> int:
             progress_callback=progress_callback,
             cancel_check=lambda: cancel_requested,
             selected_paths=selected_paths,
+            verify_copies=args.verify_copies,
         )
         report = extract_files(options)
     except ExtractionCancelled as exc:
@@ -173,11 +179,14 @@ def _print_report(report: ExtractionReport, report_path: Path) -> None:
     print(f"Files seen: {report.files_seen}")
     print(f"Scope: {report.scope}")
     print(f"Compressed: {'yes' if report.compressed else 'no'}")
+    print(f"SHA-256 verification: {'yes' if report.verify_copies else 'no'}")
     print(f"Files matched: {report.files_matched}")
     print(f"Files filtered out: {report.files_filtered}")
     print(f"Files {verb}: {report.files_matched - report.files_skipped - report.files_failed if report.dry_run else report.files_copied}")
     print(f"Files skipped: {report.files_skipped}")
     print(f"Files failed: {report.files_failed}")
+    print(f"Files verified: {report.files_verified}")
+    print(f"Verification failures: {report.files_verification_failed}")
     print(f"Bytes planned: {_format_bytes(report.bytes_planned)}")
     if not report.dry_run:
         print(f"Bytes copied: {_format_bytes(report.bytes_copied)}")
@@ -214,6 +223,8 @@ def _emit_json_summary(report: ExtractionReport, report_path: Path, enabled: boo
             "files_copied": report.files_copied,
             "files_skipped": report.files_skipped,
             "files_failed": report.files_failed,
+            "files_verified": report.files_verified,
+            "files_verification_failed": report.files_verification_failed,
             "bytes_planned": report.bytes_planned,
             "bytes_copied": report.bytes_copied,
             "archive_path": str(report.archive_path) if report.archive_path else None,

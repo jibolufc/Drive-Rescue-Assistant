@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import zipfile
@@ -58,6 +59,7 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
         dry_run=options.dry_run,
         scope=options.scope,
         compressed=options.compress,
+        verify_copies=options.verify_copies,
     )
 
     if not source.exists():
@@ -69,6 +71,8 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
 
     if options.scope != "all" and options.scope not in SCOPE_EXTENSIONS:
         raise ValueError(f"Unknown extraction scope: {options.scope}")
+    if options.verify_copies and options.compress and not options.dry_run:
+        raise ValueError("SHA-256 verification is currently available for folder extraction only.")
 
     plan = _build_plan(source, options, report)
     _emit_progress(options, report, "planned", None, 0, 0)
@@ -202,7 +206,12 @@ def _copy_plan(
                 partial_file = dest_file.with_name(dest_file.name + ".drive-rescue-partial")
                 partial_file.unlink(missing_ok=True)
                 try:
-                    shutil.copy2(src_file, partial_file)
+                    if options.verify_copies:
+                        digest = _copy_and_verify(src_file, partial_file, options, report)
+                        report.files_verified += 1
+                        report.sha256_by_path[rel_path.as_posix()] = digest
+                    else:
+                        shutil.copy2(src_file, partial_file)
                     partial_file.replace(dest_file)
                 finally:
                     partial_file.unlink(missing_ok=True)
@@ -214,6 +223,53 @@ def _copy_plan(
             report.failures.append(f"{src_file}: {exc}")
         files_completed += 1
         _emit_progress(options, report, "copying", rel_path, files_completed, report.bytes_copied)
+
+
+def _copy_and_verify(
+    source: Path,
+    destination: Path,
+    options: ExtractionOptions,
+    report: ExtractionReport,
+) -> str:
+    source_digest = hashlib.sha256()
+    try:
+        with source.open("rb") as source_handle, destination.open("wb") as destination_handle:
+            while True:
+                _raise_if_cancelled(options, report)
+                chunk = source_handle.read(1024 * 1024)
+                if not chunk:
+                    break
+                destination_handle.write(chunk)
+                source_digest.update(chunk)
+        shutil.copystat(source, destination)
+
+        _emit_progress(
+            options,
+            report,
+            "verifying",
+            source.relative_to(report.source),
+            report.files_copied,
+            report.bytes_copied,
+        )
+        destination_digest = _sha256_file(destination, options, report)
+        expected_digest = source_digest.hexdigest()
+        if destination_digest != expected_digest:
+            raise OSError("SHA-256 verification failed after copying.")
+        return expected_digest
+    except OSError:
+        report.files_verification_failed += 1
+        raise
+
+
+def _sha256_file(path: Path, options: ExtractionOptions, report: ExtractionReport) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while True:
+            _raise_if_cancelled(options, report)
+            chunk = handle.read(1024 * 1024)
+            if not chunk:
+                return digest.hexdigest()
+            digest.update(chunk)
 
 
 def _raise_if_cancelled(options: ExtractionOptions, report: ExtractionReport) -> None:

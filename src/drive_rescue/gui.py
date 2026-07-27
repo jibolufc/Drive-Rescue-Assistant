@@ -48,6 +48,7 @@ class DriveRescueDesktop(tk.Tk):
         self.destination_var = tk.StringVar()
         self.scope_var = tk.StringVar(value="all")
         self.compress_var = tk.BooleanVar(value=False)
+        self.verify_var = tk.BooleanVar(value=False)
         self.status_var = tk.StringVar(value="Connect a drive or choose a source folder.")
         self.summary_var = tk.StringVar(value="No preview yet")
         self.timing_var = tk.StringVar(value="")
@@ -130,7 +131,18 @@ class DriveRescueDesktop(tk.Tk):
         scope = ttk.Combobox(options, textvariable=self.scope_var, values=SCOPES, state="readonly", width=16)
         scope.grid(row=0, column=1, padx=(8, 24))
         scope.bind("<<ComboboxSelected>>", lambda _event: self._clear_preview())
-        ttk.Checkbutton(options, text="Compress selection to ZIP", variable=self.compress_var).grid(row=0, column=2, sticky="w")
+        ttk.Checkbutton(
+            options,
+            text="Compress selection to ZIP",
+            variable=self.compress_var,
+            command=self._sync_reliability_options,
+        ).grid(row=0, column=2, sticky="w")
+        self.verify_check = ttk.Checkbutton(
+            options,
+            text="Verify copied files (SHA-256)",
+            variable=self.verify_var,
+        )
+        self.verify_check.grid(row=1, column=2, sticky="w", pady=(8, 0))
 
         actions = ttk.Frame(content)
         actions.grid(row=5, column=0, sticky="ew", pady=(18, 12))
@@ -237,6 +249,7 @@ class DriveRescueDesktop(tk.Tk):
             selected_paths=selected,
             progress_callback=lambda progress: self.worker_messages.put(("progress", progress)),
             cancel_check=self.cancel_event.is_set,
+            verify_copies=self.verify_var.get(),
         )
         self.status_var.set("Copying selected files. Keep both drives connected...")
         self.timing_var.set("Preparing extraction...")
@@ -298,6 +311,13 @@ class DriveRescueDesktop(tk.Tk):
             self.preview_tree.delete(item)
         self.summary_var.set("No preview yet")
         self.extract_button.configure(state="disabled")
+
+    def _sync_reliability_options(self) -> None:
+        if self.compress_var.get():
+            self.verify_var.set(False)
+            self.verify_check.configure(state="disabled")
+        else:
+            self.verify_check.configure(state="normal")
 
     def _show_preview(self, items: list[tuple[Path, int]]) -> None:
         self._clear_preview()
@@ -371,9 +391,14 @@ class DriveRescueDesktop(tk.Tk):
                 )
                 messagebox.showwarning("Extraction finished with issues", self.status_var.get())
             else:
+                verified = (
+                    f" {report.files_verified} verified with SHA-256."
+                    if report.verify_copies
+                    else ""
+                )
                 self.status_var.set(
                     f"Finished: {report.files_copied} files copied, "
-                    f"{format_bytes(report.bytes_copied)} written."
+                    f"{format_bytes(report.bytes_copied)} written.{verified}"
                 )
                 messagebox.showinfo("Extraction complete", self.status_var.get())
         else:
@@ -388,7 +413,8 @@ class DriveRescueDesktop(tk.Tk):
                 f"{'s' if progress.files_total != 1 else ''} ({format_bytes(progress.bytes_total)})."
             )
         elif progress.current_path is not None:
-            self.status_var.set(f"Copying: {progress.current_path}")
+            action = "Verifying" if progress.phase == "verifying" else "Copying"
+            self.status_var.set(f"{action}: {progress.current_path}")
 
         fraction = 0.0
         if progress.bytes_total > 0:

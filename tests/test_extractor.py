@@ -1,5 +1,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import hashlib
+import json
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +12,7 @@ from drive_rescue.core.extractor import (
     preview_paths,
 )
 from drive_rescue.core.models import ExtractionOptions
+from drive_rescue.core.reporter import write_report
 
 
 class ExtractorTests(unittest.TestCase):
@@ -208,6 +211,59 @@ class ExtractorTests(unittest.TestCase):
             self.assertEqual(report.files_failed, 1)
             self.assertTrue((destination / "good.txt").exists())
             self.assertFalse((destination / "bad.txt").exists())
+
+    def test_sha256_verification_records_verified_copy(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            source.mkdir()
+            payload = b"verified rescue data"
+            (source / "keep.bin").write_bytes(payload)
+
+            report = extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=destination,
+                    verify_copies=True,
+                )
+            )
+
+            self.assertEqual(report.files_copied, 1)
+            self.assertEqual(report.files_verified, 1)
+            self.assertEqual(report.files_verification_failed, 0)
+            self.assertEqual(
+                report.sha256_by_path,
+                {"keep.bin": hashlib.sha256(payload).hexdigest()},
+            )
+            self.assertEqual((destination / "keep.bin").read_bytes(), payload)
+            report_path = write_report(report, destination / "Drive Rescue Reports")
+            report_payload = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(report_payload["files_verified"], 1)
+            self.assertEqual(
+                report_payload["sha256_by_path"]["keep.bin"],
+                hashlib.sha256(payload).hexdigest(),
+            )
+
+    def test_sha256_verification_is_rejected_for_zip_output(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            source.mkdir()
+            (source / "keep.txt").write_text("keep", encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "folder extraction only"):
+                extract_files(
+                    ExtractionOptions(
+                        source=source,
+                        destination=destination,
+                        compress=True,
+                        verify_copies=True,
+                    )
+                )
+
+            self.assertFalse(destination.exists())
 
 
 if __name__ == "__main__":

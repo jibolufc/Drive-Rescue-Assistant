@@ -85,6 +85,18 @@ struct DriveDetailContent: View {
             .toggleStyle(.checkbox)
             .disabled(!canChooseDestination || store.isExtractionActive)
             .accessibilityHint("Creates one ZIP archive at the destination")
+            .onChange(of: store.compressOutput) { _, compressed in
+                if compressed {
+                    store.verifyCopies = false
+                }
+            }
+
+            Toggle(isOn: $store.verifyCopies) {
+                Label("Verify copied files", systemImage: "checkmark.shield")
+            }
+            .toggleStyle(.checkbox)
+            .disabled(!canChooseDestination || store.isExtractionActive || store.compressOutput)
+            .accessibilityHint("Checks each folder copy with SHA-256 and records the result in the local report")
 
             HStack(spacing: 10) {
                 Text(destinationText)

@@ -122,6 +122,9 @@ struct ExtractionStatusView: View {
                     DetailRow("Copied", "\(store.extractionSummary.filesCopied)")
                     DetailRow("Skipped", "\(store.extractionSummary.filesSkipped)")
                     DetailRow("Failed", "\(store.extractionSummary.filesFailed)")
+                    if store.extractionSummary.verifyCopies {
+                        DetailRow("Verified", "\(store.extractionSummary.filesVerified)")
+                    }
                     DetailRow("Planned", ByteFormatter.string(store.extractionSummary.bytesPlanned))
                     if store.extractionSummary.bytesCopied > 0 {
                         DetailRow("Copied bytes", ByteFormatter.string(store.extractionSummary.bytesCopied))
@@ -137,6 +140,14 @@ struct ExtractionStatusView: View {
                 if store.extractionSummary.filesFailed > 0 {
                     Label(store.extractionSummary.failureSummary, systemImage: "exclamationmark.circle")
                         .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let verificationSummary = store.extractionSummary.verificationSummary {
+                    Label(verificationSummary, systemImage: "checkmark.shield")
+                        .foregroundStyle(
+                            store.extractionSummary.filesVerificationFailed > 0 ? .orange : .secondary
+                        )
                         .fixedSize(horizontal: false, vertical: true)
                 }
 

@@ -16,6 +16,10 @@ The current v0.4 beta is intentionally conservative:
 - Continue past individual unreadable files and report them clearly.
 - Avoid delete, format, repair, repartition, force-mount, or permission-bypass operations.
 
+Development toward v0.5 has started with optional SHA-256 verification for
+folder copies. Verified file digests are written only to the local extraction
+report. ZIP verification is not enabled yet.
+
 ## Supported Platforms
 
 - macOS: `diskutil`, `mount`, and Time Machine hints.
@@ -33,6 +37,7 @@ python3 -m drive_rescue scan
 python3 -m drive_rescue inspect /Volumes/MyBackup
 python3 -m drive_rescue extract /Volumes/MyBackup --to ./recovered --dry-run
 python3 -m drive_rescue extract /Volumes/MyBackup --to ./recovered
+python3 -m drive_rescue extract /Volumes/MyBackup --to ./recovered --verify-copies
 ```
 
 For local development from the repo root:
@@ -60,7 +65,7 @@ xcodebuild -project DriveRescueAssistant.xcodeproj -scheme DriveRescueAssistant 
 
 The app keeps the same safety model as the CLI: scan, inspect, preview extraction, and extract readable files. It does not delete, repair, format, or force-mount drives.
 
-Preview and extraction can be limited to all files, documents, photos, videos, audio, or archives. The app can also write matched files into a ZIP archive to save destination space.
+Preview and extraction can be limited to all files, documents, photos, videos, audio, or archives. The app can also write matched files into a ZIP archive to save destination space. Folder extraction can optionally verify each copied file with SHA-256; this option is unavailable when ZIP output is selected.
 
 The Mac app also includes a "Move From This Mac" workflow for copying a user-selected internal folder to an external destination with the same preview, file-type filter, and ZIP options.
 

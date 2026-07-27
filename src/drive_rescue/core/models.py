@@ -34,6 +34,7 @@ class ExtractionOptions:
     progress_callback: Callable[["ExtractionProgress"], None] | None = None
     cancel_check: Callable[[], bool] | None = None
     enforce_capacity: bool = True
+    verify_copies: bool = False
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,7 @@ class ExtractionReport:
     dry_run: bool
     scope: str = "all"
     compressed: bool = False
+    verify_copies: bool = False
     archive_path: Path | None = None
     report_path: Path | None = None
     status: str = "running"
@@ -63,6 +65,9 @@ class ExtractionReport:
     files_copied: int = 0
     files_skipped: int = 0
     files_failed: int = 0
+    files_verified: int = 0
+    files_verification_failed: int = 0
     bytes_planned: int = 0
     bytes_copied: int = 0
     failures: list[str] = field(default_factory=list)
+    sha256_by_path: dict[str, str] = field(default_factory=dict)

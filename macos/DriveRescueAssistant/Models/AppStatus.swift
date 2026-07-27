@@ -25,9 +25,12 @@ struct ExtractionSummary: Equatable {
     var filesCopied: Int = 0
     var filesSkipped: Int = 0
     var filesFailed: Int = 0
+    var filesVerified: Int = 0
+    var filesVerificationFailed: Int = 0
     var bytesPlanned: Int64 = 0
     var bytesCopied: Int64 = 0
     var compressed: Bool = false
+    var verifyCopies: Bool = false
     var dryRun: Bool = false
     var archivePath: String?
     var reportPath: String?
@@ -43,6 +46,14 @@ struct ExtractionSummary: Equatable {
     var failureSummary: String {
         guard filesFailed > 0 else { return "No file failures." }
         return "\(filesFailed) file\(filesFailed == 1 ? "" : "s") could not be read. Other readable files were kept."
+    }
+
+    var verificationSummary: String? {
+        guard verifyCopies else { return nil }
+        if filesVerificationFailed > 0 {
+            return "\(filesVerificationFailed) file verification\(filesVerificationFailed == 1 ? "" : "s") failed."
+        }
+        return "\(filesVerified) copied file\(filesVerified == 1 ? "" : "s") verified with SHA-256."
     }
 }
 
