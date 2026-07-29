@@ -13,6 +13,7 @@ class ManifestEntry:
     source_mtime_ns: int
     status: str
     sha256: str | None = None
+    destination_path: str | None = None
 
 
 @dataclass

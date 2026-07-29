@@ -82,7 +82,8 @@ Goal: make long extractions dependable.
   Initial implementation is complete for folder output.
 - Record an atomic local recovery manifest without storing file contents.
   Initial implementation is complete.
-- Add conflict choices: skip, rename, or replace.
+- Add conflict choices: skip, keep both with a recovered name, or explicitly
+  confirmed replace. Initial implementation is complete.
 - Detect source disconnection and resume after reconnection where safe.
 - Add duplicate and already-recovered indicators.
 - Add destination filesystem warnings for file-size and filename limitations.

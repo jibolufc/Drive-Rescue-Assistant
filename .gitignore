@@ -11,6 +11,7 @@ dist/
 build/
 .build/
 *.egg-info/
+xcuserdata/
 
 # Local recovery outputs and private reports
 recovered/

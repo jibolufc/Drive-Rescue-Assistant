@@ -28,6 +28,7 @@ class ExtractionOptions:
     dry_run: bool = False
     include_hidden: bool = True
     overwrite: bool = False
+    conflict_policy: str = "skip"
     scope: str = "all"
     compress: bool = False
     selected_paths: frozenset[Path] | None = None
@@ -72,6 +73,8 @@ class ExtractionReport:
     files_verified: int = 0
     files_verification_failed: int = 0
     files_resumed: int = 0
+    files_renamed: int = 0
+    files_replaced: int = 0
     bytes_planned: int = 0
     bytes_copied: int = 0
     failures: list[str] = field(default_factory=list)

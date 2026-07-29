@@ -13,6 +13,7 @@ final class DriveStore {
     var compressOutput = false
     var verifyCopies = false
     var resumeExtractions = true
+    var conflictPolicy: ConflictPolicy = .skip
     var activityLog: String = "Connect or select a drive to begin."
     var extractionMode: ExtractionMode = .idle
     var extractionSummary = ExtractionSummary()
@@ -288,6 +289,18 @@ final class DriveStore {
             activityLog = "Preview the source and select at least one file before copying."
             return
         }
+        if !dryRun && conflictPolicy == .replace {
+            let alert = NSAlert()
+            alert.messageText = "Replace existing files?"
+            alert.informativeText = "Matching files at the destination will be replaced. The source remains unchanged."
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "Replace")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else {
+                activityLog = "Extraction cancelled before replacing any destination files."
+                return
+            }
+        }
         extractionMode = dryRun ? .previewing : .extracting
         isCancellingExtraction = false
         extractionSummary = ExtractionSummary(
@@ -329,7 +342,8 @@ final class DriveStore {
                 compress: compressOutput,
                 selectionFile: selectionFile,
                 verifyCopies: verifyCopies,
-                resume: resumeExtractions
+                resume: resumeExtractions,
+                conflictPolicy: conflictPolicy
             )
             extractionRunner = runner
             let output = try await runner.run { [weak self] line in
@@ -447,6 +461,8 @@ final class DriveStore {
         extractionSummary.filesVerificationFailed =
             event.filesVerificationFailed ?? extractionSummary.filesVerificationFailed
         extractionSummary.filesResumed = event.filesResumed ?? extractionSummary.filesResumed
+        extractionSummary.filesRenamed = event.filesRenamed ?? extractionSummary.filesRenamed
+        extractionSummary.filesReplaced = event.filesReplaced ?? extractionSummary.filesReplaced
         extractionSummary.bytesPlanned = event.bytesPlanned ?? extractionSummary.bytesPlanned
         extractionSummary.bytesCopied = event.bytesCopied ?? extractionSummary.bytesCopied
         extractionSummary.archivePath = event.archivePath
@@ -505,6 +521,8 @@ final class DriveStore {
                 summary.filesVerificationFailed =
                     event.filesVerificationFailed ?? summary.filesVerificationFailed
                 summary.filesResumed = event.filesResumed ?? summary.filesResumed
+                summary.filesRenamed = event.filesRenamed ?? summary.filesRenamed
+                summary.filesReplaced = event.filesReplaced ?? summary.filesReplaced
                 summary.bytesPlanned = event.bytesPlanned ?? summary.bytesPlanned
                 summary.bytesCopied = event.bytesCopied ?? summary.bytesCopied
                 summary.archivePath = event.archivePath
@@ -530,6 +548,10 @@ final class DriveStore {
                 summary.filesVerificationFailed = valueAfterColon(line)
             } else if line.hasPrefix("Files resumed:") {
                 summary.filesResumed = valueAfterColon(line)
+            } else if line.hasPrefix("Files renamed:") {
+                summary.filesRenamed = valueAfterColon(line)
+            } else if line.hasPrefix("Files replaced:") {
+                summary.filesReplaced = valueAfterColon(line)
             } else if line.hasPrefix("Bytes planned:") {
                 summary.bytesPlanned = bytesValueAfterColon(line)
             } else if line.hasPrefix("Bytes copied:") {
@@ -558,6 +580,12 @@ final class DriveStore {
         }
         if summary.filesResumed > 0 {
             lines.append("\(summary.filesResumed) completed file\(summary.filesResumed == 1 ? "" : "s") resumed from the local manifest.")
+        }
+        if summary.filesRenamed > 0 {
+            lines.append("\(summary.filesRenamed) existing destination file\(summary.filesRenamed == 1 ? "" : "s") kept with a new name.")
+        }
+        if summary.filesReplaced > 0 {
+            lines.append("\(summary.filesReplaced) existing destination file\(summary.filesReplaced == 1 ? "" : "s") replaced.")
         }
         if let archivePath = summary.archivePath, !archivePath.isEmpty {
             lines.append("Archive: \(archivePath)")

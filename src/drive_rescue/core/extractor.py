@@ -74,6 +74,9 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
 
     if options.scope != "all" and options.scope not in SCOPE_EXTENSIONS:
         raise ValueError(f"Unknown extraction scope: {options.scope}")
+    conflict_policy = _effective_conflict_policy(options)
+    if conflict_policy not in {"skip", "rename", "replace"}:
+        raise ValueError(f"Unknown conflict policy: {conflict_policy}")
     if options.verify_copies and options.compress and not options.dry_run:
         raise ValueError("SHA-256 verification is currently available for folder extraction only.")
     if options.resume and options.compress and not options.dry_run:
@@ -112,9 +115,17 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
     try:
         if options.compress:
             final_archive = _archive_path(source, destination)
+            if final_archive.exists():
+                if conflict_policy == "skip":
+                    raise FileExistsError(
+                        f"Archive already exists: {final_archive}. Choose rename or replace."
+                    )
+                if conflict_policy == "rename":
+                    final_archive = _unique_destination_path(final_archive)
+                    report.files_renamed += 1
+                else:
+                    report.files_replaced += 1
             report.archive_path = final_archive
-            if final_archive.exists() and not options.overwrite:
-                raise FileExistsError(f"Archive already exists: {final_archive}")
             temporary_archive = final_archive.with_suffix(final_archive.suffix + ".partial")
             temporary_archive.unlink(missing_ok=True)
             archive = zipfile.ZipFile(temporary_archive, mode="w", compression=zipfile.ZIP_DEFLATED)
@@ -211,12 +222,13 @@ def _copy_plan(
             else:
                 dest_file = destination / rel_path
                 source_stat = src_file.stat()
+                resume_file = _manifest_destination(destination, rel_path, manifest)
                 if (
                     options.resume
                     and manifest is not None
                     and _can_resume_file(
                         rel_path,
-                        dest_file,
+                        resume_file,
                         source_stat.st_size,
                         source_stat.st_mtime_ns,
                         manifest,
@@ -229,11 +241,18 @@ def _copy_plan(
                     files_completed += 1
                     _emit_progress(options, report, "resumed", rel_path, files_completed, report.bytes_copied)
                     continue
-                if dest_file.exists() and not options.overwrite:
-                    report.files_skipped += 1
-                    files_completed += 1
-                    _emit_progress(options, report, "copying", rel_path, files_completed, report.bytes_copied)
-                    continue
+                if dest_file.exists():
+                    conflict_policy = _effective_conflict_policy(options)
+                    if conflict_policy == "skip":
+                        report.files_skipped += 1
+                        files_completed += 1
+                        _emit_progress(options, report, "copying", rel_path, files_completed, report.bytes_copied)
+                        continue
+                    if conflict_policy == "rename":
+                        dest_file = _unique_destination_path(dest_file)
+                        report.files_renamed += 1
+                    else:
+                        report.files_replaced += 1
 
                 dest_file.parent.mkdir(parents=True, exist_ok=True)
                 partial_file = dest_file.with_name(dest_file.name + ".drive-rescue-partial")
@@ -252,6 +271,7 @@ def _copy_plan(
                             source_mtime_ns=source_stat.st_mtime_ns,
                             status="verified" if options.verify_copies else "copied",
                             sha256=digest if options.verify_copies else None,
+                            destination_path=dest_file.relative_to(destination).as_posix(),
                         )
                         manifest.write(options.manifest_path)
                 finally:
@@ -298,6 +318,33 @@ def _can_resume_file(
         return True
     except OSError:
         return False
+
+
+def _manifest_destination(
+    destination: Path,
+    relative_path: Path,
+    manifest: RecoveryManifest | None,
+) -> Path:
+    if manifest is None:
+        return destination / relative_path
+    entry = manifest.entries.get(relative_path.as_posix())
+    stored = Path(entry.destination_path) if entry and entry.destination_path else relative_path
+    if stored.is_absolute() or ".." in stored.parts:
+        return destination / relative_path
+    return destination / stored
+
+
+def _effective_conflict_policy(options: ExtractionOptions) -> str:
+    return "replace" if options.overwrite else options.conflict_policy
+
+
+def _unique_destination_path(path: Path) -> Path:
+    counter = 2
+    while True:
+        candidate = path.with_name(f"{path.stem} (Recovered {counter}){path.suffix}")
+        if not candidate.exists():
+            return candidate
+        counter += 1
 
 
 def _copy_and_verify(

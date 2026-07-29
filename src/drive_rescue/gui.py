@@ -17,6 +17,7 @@ from .platforms.current import platform_adapter
 
 
 SCOPES = ("all", "documents", "photos", "videos", "audio", "archives")
+CONFLICT_POLICIES = ("skip", "rename", "replace")
 
 
 def format_bytes(value: int | None) -> str:
@@ -51,6 +52,7 @@ class DriveRescueDesktop(tk.Tk):
         self.compress_var = tk.BooleanVar(value=False)
         self.verify_var = tk.BooleanVar(value=False)
         self.resume_var = tk.BooleanVar(value=True)
+        self.conflict_var = tk.StringVar(value="skip")
         self.status_var = tk.StringVar(value="Connect a drive or choose a source folder.")
         self.summary_var = tk.StringVar(value="No preview yet")
         self.timing_var = tk.StringVar(value="")
@@ -151,6 +153,14 @@ class DriveRescueDesktop(tk.Tk):
             variable=self.resume_var,
         )
         self.resume_check.grid(row=2, column=2, sticky="w", pady=(8, 0))
+        ttk.Label(options, text="Existing files").grid(row=1, column=0, sticky="w", pady=(8, 0))
+        ttk.Combobox(
+            options,
+            textvariable=self.conflict_var,
+            values=CONFLICT_POLICIES,
+            state="readonly",
+            width=12,
+        ).grid(row=1, column=1, sticky="w", padx=(8, 24), pady=(8, 0))
 
         actions = ttk.Frame(content)
         actions.grid(row=5, column=0, sticky="ew", pady=(18, 12))
@@ -243,6 +253,12 @@ class DriveRescueDesktop(tk.Tk):
         if not selected_ids:
             messagebox.showinfo("Nothing selected", "Select at least one file from the preview.")
             return
+        if self.conflict_var.get() == "replace" and not messagebox.askyesno(
+            "Replace existing files?",
+            "Matching files at the destination will be replaced. The source remains unchanged.",
+        ):
+            self.status_var.set("Extraction cancelled before replacing any destination files.")
+            return
         selected = frozenset(self.preview_items[int(item_id)][0] for item_id in selected_ids)
         self.cancel_event.clear()
         self.extraction_started_at = time.monotonic()
@@ -260,6 +276,7 @@ class DriveRescueDesktop(tk.Tk):
             verify_copies=self.verify_var.get(),
             resume=self.resume_var.get(),
             manifest_path=default_manifest_path(source, destination / "Drive Rescue Reports"),
+            conflict_policy=self.conflict_var.get(),
         )
         self.status_var.set("Copying selected files. Keep both drives connected...")
         self.timing_var.set("Preparing extraction...")
@@ -414,9 +431,14 @@ class DriveRescueDesktop(tk.Tk):
                     if report.files_resumed
                     else ""
                 )
+                conflicts = ""
+                if report.files_renamed:
+                    conflicts += f" {report.files_renamed} renamed."
+                if report.files_replaced:
+                    conflicts += f" {report.files_replaced} replaced."
                 self.status_var.set(
                     f"Finished: {report.files_copied} files copied, "
-                    f"{format_bytes(report.bytes_copied)} written.{verified}{resumed}"
+                    f"{format_bytes(report.bytes_copied)} written.{verified}{resumed}{conflicts}"
                 )
                 messagebox.showinfo("Extraction complete", self.status_var.get())
         else:

@@ -128,6 +128,12 @@ struct ExtractionStatusView: View {
                     if store.extractionSummary.filesResumed > 0 {
                         DetailRow("Resumed", "\(store.extractionSummary.filesResumed)")
                     }
+                    if store.extractionSummary.filesRenamed > 0 {
+                        DetailRow("Kept both", "\(store.extractionSummary.filesRenamed)")
+                    }
+                    if store.extractionSummary.filesReplaced > 0 {
+                        DetailRow("Replaced", "\(store.extractionSummary.filesReplaced)")
+                    }
                     DetailRow("Planned", ByteFormatter.string(store.extractionSummary.bytesPlanned))
                     if store.extractionSummary.bytesCopied > 0 {
                         DetailRow("Copied bytes", ByteFormatter.string(store.extractionSummary.bytesCopied))

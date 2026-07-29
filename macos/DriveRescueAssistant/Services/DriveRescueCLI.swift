@@ -129,7 +129,8 @@ struct DriveRescueCLI {
             compress: compress,
             selectionFile: nil,
             verifyCopies: false,
-            resume: false
+            resume: false,
+            conflictPolicy: .skip
         )
         return try await runner.run()
     }
@@ -142,7 +143,8 @@ struct DriveRescueCLI {
         compress: Bool,
         selectionFile: URL?,
         verifyCopies: Bool = false,
-        resume: Bool = false
+        resume: Bool = false,
+        conflictPolicy: ConflictPolicy = .skip
     ) throws -> ProcessRunner {
         var args = ["-m", "drive_rescue", "extract", source, "--to", destination, "--events-json"]
         if dryRun {
@@ -158,6 +160,7 @@ struct DriveRescueCLI {
         if resume {
             args.append("--resume")
         }
+        args.append(contentsOf: ["--conflict", conflictPolicy.rawValue])
         if let selectionFile {
             args.append(contentsOf: ["--selection-file", selectionFile.path])
         }
@@ -233,6 +236,8 @@ struct DriveRescueCLIEvent: Decodable {
     let filesVerified: Int?
     let filesVerificationFailed: Int?
     let filesResumed: Int?
+    let filesRenamed: Int?
+    let filesReplaced: Int?
     let bytesPlanned: Int64?
     let bytesCopied: Int64?
     let archivePath: String?
@@ -260,6 +265,8 @@ struct DriveRescueCLIEvent: Decodable {
         case filesVerified = "files_verified"
         case filesVerificationFailed = "files_verification_failed"
         case filesResumed = "files_resumed"
+        case filesRenamed = "files_renamed"
+        case filesReplaced = "files_replaced"
         case bytesPlanned = "bytes_planned"
         case bytesCopied = "bytes_copied"
         case archivePath = "archive_path"

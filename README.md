@@ -20,7 +20,8 @@ Development toward v0.5 has started with optional SHA-256 verification for
 folder copies. Verified file digests are written only to the local extraction
 report. Folder output also records an atomic local recovery manifest so matching
 completed files can be resumed after interruption. ZIP verification and resume
-are not enabled yet.
+are not enabled yet. Existing destination files default to Skip; Keep Both uses
+a recovered filename, while Replace must be chosen explicitly.
 
 ## Supported Platforms
 
@@ -41,6 +42,7 @@ python3 -m drive_rescue extract /Volumes/MyBackup --to ./recovered --dry-run
 python3 -m drive_rescue extract /Volumes/MyBackup --to ./recovered
 python3 -m drive_rescue extract /Volumes/MyBackup --to ./recovered --verify-copies
 python3 -m drive_rescue extract /Volumes/MyBackup --to ./recovered --resume
+python3 -m drive_rescue extract /Volumes/MyBackup --to ./recovered --conflict rename
 ```
 
 For local development from the repo root:

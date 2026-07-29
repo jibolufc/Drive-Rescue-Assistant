@@ -25,3 +25,22 @@ enum ExtractionScope: String, CaseIterable, Identifiable {
         }
     }
 }
+
+enum ConflictPolicy: String, CaseIterable, Identifiable {
+    case skip
+    case rename
+    case replace
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .skip:
+            return "Skip"
+        case .rename:
+            return "Keep Both"
+        case .replace:
+            return "Replace"
+        }
+    }
+}

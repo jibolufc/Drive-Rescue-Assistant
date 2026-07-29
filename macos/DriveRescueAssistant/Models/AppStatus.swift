@@ -28,6 +28,8 @@ struct ExtractionSummary: Equatable {
     var filesVerified: Int = 0
     var filesVerificationFailed: Int = 0
     var filesResumed: Int = 0
+    var filesRenamed: Int = 0
+    var filesReplaced: Int = 0
     var bytesPlanned: Int64 = 0
     var bytesCopied: Int64 = 0
     var compressed: Bool = false

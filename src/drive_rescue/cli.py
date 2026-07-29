@@ -46,7 +46,13 @@ def build_parser() -> argparse.ArgumentParser:
     extract.add_argument("--to", required=True, help="Destination folder.")
     extract.add_argument("--dry-run", action="store_true", help="Preview without copying files.")
     extract.add_argument("--no-hidden", action="store_true", help="Skip hidden files and folders.")
-    extract.add_argument("--overwrite", action="store_true", help="Overwrite existing destination files.")
+    extract.add_argument("--overwrite", action="store_true", help=argparse.SUPPRESS)
+    extract.add_argument(
+        "--conflict",
+        choices=["skip", "rename", "replace"],
+        default="skip",
+        help="Choose what happens when a destination file already exists.",
+    )
     extract.add_argument(
         "--scope",
         choices=["all", "documents", "photos", "videos", "audio", "archives"],
@@ -138,6 +144,7 @@ def command_extract(args: argparse.Namespace) -> int:
             dry_run=args.dry_run,
             include_hidden=not args.no_hidden,
             overwrite=args.overwrite,
+            conflict_policy=args.conflict,
             scope=args.scope,
             compress=args.compress,
             progress_callback=progress_callback,
@@ -201,6 +208,8 @@ def _print_report(report: ExtractionReport, report_path: Path) -> None:
     print(f"Files verified: {report.files_verified}")
     print(f"Verification failures: {report.files_verification_failed}")
     print(f"Files resumed: {report.files_resumed}")
+    print(f"Files renamed: {report.files_renamed}")
+    print(f"Files replaced: {report.files_replaced}")
     print(f"Bytes planned: {_format_bytes(report.bytes_planned)}")
     if not report.dry_run:
         print(f"Bytes copied: {_format_bytes(report.bytes_copied)}")
@@ -242,6 +251,8 @@ def _emit_json_summary(report: ExtractionReport, report_path: Path, enabled: boo
             "files_verified": report.files_verified,
             "files_verification_failed": report.files_verification_failed,
             "files_resumed": report.files_resumed,
+            "files_renamed": report.files_renamed,
+            "files_replaced": report.files_replaced,
             "bytes_planned": report.bytes_planned,
             "bytes_copied": report.bytes_copied,
             "archive_path": str(report.archive_path) if report.archive_path else None,

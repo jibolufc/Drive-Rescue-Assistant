@@ -79,6 +79,15 @@ struct DriveDetailContent: View {
                 store.clearPreview()
             }
 
+            Picker("Existing files", selection: $store.conflictPolicy) {
+                ForEach(ConflictPolicy.allCases) { policy in
+                    Text(policy.label).tag(policy)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(!canChooseDestination || store.isExtractionActive)
+            .accessibilityHint("Skip is safest. Keep Both creates a new recovered filename. Replace requires confirmation.")
+
             Toggle(isOn: $store.compressOutput) {
                 Label("Compress to ZIP", systemImage: "archivebox")
             }

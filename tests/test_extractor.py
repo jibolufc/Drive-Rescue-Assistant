@@ -367,6 +367,100 @@ class ExtractorTests(unittest.TestCase):
             self.assertEqual(report.files_skipped, 1)
             self.assertEqual(report.status, "complete_with_errors")
 
+    def test_conflict_skip_is_safe_default(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            source.mkdir()
+            destination.mkdir()
+            (source / "same.txt").write_text("source", encoding="utf-8")
+            (destination / "same.txt").write_text("existing", encoding="utf-8")
+
+            report = extract_files(ExtractionOptions(source=source, destination=destination))
+
+            self.assertEqual(report.files_skipped, 1)
+            self.assertEqual(report.files_copied, 0)
+            self.assertEqual((destination / "same.txt").read_text(encoding="utf-8"), "existing")
+
+    def test_conflict_rename_keeps_both_and_resumes_renamed_copy(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            manifest_path = tmp_path / "reports" / "manifest.json"
+            source.mkdir()
+            destination.mkdir()
+            (source / "same.txt").write_text("source", encoding="utf-8")
+            (destination / "same.txt").write_text("existing", encoding="utf-8")
+            options = ExtractionOptions(
+                source=source,
+                destination=destination,
+                conflict_policy="rename",
+                resume=True,
+                manifest_path=manifest_path,
+            )
+
+            first = extract_files(options)
+            second = extract_files(options)
+
+            self.assertEqual(first.files_renamed, 1)
+            self.assertEqual((destination / "same.txt").read_text(encoding="utf-8"), "existing")
+            self.assertEqual(
+                (destination / "same (Recovered 2).txt").read_text(encoding="utf-8"),
+                "source",
+            )
+            self.assertEqual(second.files_resumed, 1)
+            self.assertEqual(second.files_copied, 0)
+
+    def test_conflict_replace_requires_explicit_policy(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            source.mkdir()
+            destination.mkdir()
+            (source / "same.txt").write_text("source", encoding="utf-8")
+            (destination / "same.txt").write_text("existing", encoding="utf-8")
+
+            report = extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=destination,
+                    conflict_policy="replace",
+                )
+            )
+
+            self.assertEqual(report.files_replaced, 1)
+            self.assertEqual(report.files_copied, 1)
+            self.assertEqual((destination / "same.txt").read_text(encoding="utf-8"), "source")
+
+    def test_conflict_rename_uses_new_archive_name(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            source.mkdir()
+            destination.mkdir()
+            (source / "keep.txt").write_text("keep", encoding="utf-8")
+            (destination / "source-recovered.zip").write_text("existing", encoding="utf-8")
+
+            report = extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=destination,
+                    compress=True,
+                    conflict_policy="rename",
+                )
+            )
+
+            self.assertEqual(
+                report.archive_path,
+                destination.resolve() / "source-recovered (Recovered 2).zip",
+            )
+            self.assertEqual(report.files_renamed, 1)
+            self.assertTrue(report.archive_path.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
