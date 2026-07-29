@@ -8,6 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .core.extractor import ExtractionCancelled, InsufficientSpaceError, extract_files
+from .core.manifest import default_manifest_path
 from .core.models import DriveInfo, ExtractionOptions, ExtractionProgress, ExtractionReport
 from .core.reporter import write_report
 from .core.safety import diagnose_drive
@@ -57,6 +58,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--verify-copies",
         action="store_true",
         help="Verify each folder copy with SHA-256 and include its digest in the report.",
+    )
+    extract.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume matching completed folder copies recorded in the local recovery manifest.",
     )
     extract.add_argument("--report-dir", help="Where JSON reports are written. Defaults to a folder in the destination.")
     extract.add_argument("--events-json", action="store_true", help=argparse.SUPPRESS)
@@ -138,6 +144,12 @@ def command_extract(args: argparse.Namespace) -> int:
             cancel_check=lambda: cancel_requested,
             selected_paths=selected_paths,
             verify_copies=args.verify_copies,
+            resume=args.resume,
+            manifest_path=(
+                default_manifest_path(Path(args.source).expanduser().resolve(), report_dir)
+                if not args.dry_run and not args.compress
+                else None
+            ),
         )
         report = extract_files(options)
     except ExtractionCancelled as exc:
@@ -180,6 +192,7 @@ def _print_report(report: ExtractionReport, report_path: Path) -> None:
     print(f"Scope: {report.scope}")
     print(f"Compressed: {'yes' if report.compressed else 'no'}")
     print(f"SHA-256 verification: {'yes' if report.verify_copies else 'no'}")
+    print(f"Resume: {'yes' if report.resume else 'no'}")
     print(f"Files matched: {report.files_matched}")
     print(f"Files filtered out: {report.files_filtered}")
     print(f"Files {verb}: {report.files_matched - report.files_skipped - report.files_failed if report.dry_run else report.files_copied}")
@@ -187,11 +200,14 @@ def _print_report(report: ExtractionReport, report_path: Path) -> None:
     print(f"Files failed: {report.files_failed}")
     print(f"Files verified: {report.files_verified}")
     print(f"Verification failures: {report.files_verification_failed}")
+    print(f"Files resumed: {report.files_resumed}")
     print(f"Bytes planned: {_format_bytes(report.bytes_planned)}")
     if not report.dry_run:
         print(f"Bytes copied: {_format_bytes(report.bytes_copied)}")
     if report.archive_path:
         print(f"Archive: {report.archive_path}")
+    if report.manifest_path:
+        print(f"Manifest: {report.manifest_path}")
     print(f"Report: {report_path}")
 
 
@@ -225,9 +241,11 @@ def _emit_json_summary(report: ExtractionReport, report_path: Path, enabled: boo
             "files_failed": report.files_failed,
             "files_verified": report.files_verified,
             "files_verification_failed": report.files_verification_failed,
+            "files_resumed": report.files_resumed,
             "bytes_planned": report.bytes_planned,
             "bytes_copied": report.bytes_copied,
             "archive_path": str(report.archive_path) if report.archive_path else None,
+            "manifest_path": str(report.manifest_path) if report.manifest_path else None,
             "report_path": str(report_path),
         }
     )

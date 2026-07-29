@@ -35,6 +35,8 @@ class ExtractionOptions:
     cancel_check: Callable[[], bool] | None = None
     enforce_capacity: bool = True
     verify_copies: bool = False
+    resume: bool = False
+    manifest_path: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -56,7 +58,9 @@ class ExtractionReport:
     scope: str = "all"
     compressed: bool = False
     verify_copies: bool = False
+    resume: bool = False
     archive_path: Path | None = None
+    manifest_path: Path | None = None
     report_path: Path | None = None
     status: str = "running"
     files_seen: int = 0
@@ -67,6 +71,7 @@ class ExtractionReport:
     files_failed: int = 0
     files_verified: int = 0
     files_verification_failed: int = 0
+    files_resumed: int = 0
     bytes_planned: int = 0
     bytes_copied: int = 0
     failures: list[str] = field(default_factory=list)

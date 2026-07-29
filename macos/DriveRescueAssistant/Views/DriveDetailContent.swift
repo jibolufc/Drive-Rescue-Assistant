@@ -88,6 +88,7 @@ struct DriveDetailContent: View {
             .onChange(of: store.compressOutput) { _, compressed in
                 if compressed {
                     store.verifyCopies = false
+                    store.resumeExtractions = false
                 }
             }
 
@@ -97,6 +98,13 @@ struct DriveDetailContent: View {
             .toggleStyle(.checkbox)
             .disabled(!canChooseDestination || store.isExtractionActive || store.compressOutput)
             .accessibilityHint("Checks each folder copy with SHA-256 and records the result in the local report")
+
+            Toggle(isOn: $store.resumeExtractions) {
+                Label("Resume completed files", systemImage: "arrow.clockwise")
+            }
+            .toggleStyle(.checkbox)
+            .disabled(!canChooseDestination || store.isExtractionActive || store.compressOutput)
+            .accessibilityHint("Uses the local recovery manifest to skip matching completed folder copies")
 
             HStack(spacing: 10) {
                 Text(destinationText)

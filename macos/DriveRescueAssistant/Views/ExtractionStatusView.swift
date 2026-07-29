@@ -125,6 +125,9 @@ struct ExtractionStatusView: View {
                     if store.extractionSummary.verifyCopies {
                         DetailRow("Verified", "\(store.extractionSummary.filesVerified)")
                     }
+                    if store.extractionSummary.filesResumed > 0 {
+                        DetailRow("Resumed", "\(store.extractionSummary.filesResumed)")
+                    }
                     DetailRow("Planned", ByteFormatter.string(store.extractionSummary.bytesPlanned))
                     if store.extractionSummary.bytesCopied > 0 {
                         DetailRow("Copied bytes", ByteFormatter.string(store.extractionSummary.bytesCopied))
@@ -134,6 +137,9 @@ struct ExtractionStatusView: View {
                     }
                     if let reportPath = store.extractionSummary.reportPath {
                         DetailRow("Report", reportPath)
+                    }
+                    if let manifestPath = store.extractionSummary.manifestPath {
+                        DetailRow("Manifest", manifestPath)
                     }
                 }
 

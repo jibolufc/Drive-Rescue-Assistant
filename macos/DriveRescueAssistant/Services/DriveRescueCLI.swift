@@ -128,7 +128,8 @@ struct DriveRescueCLI {
             scope: scope,
             compress: compress,
             selectionFile: nil,
-            verifyCopies: false
+            verifyCopies: false,
+            resume: false
         )
         return try await runner.run()
     }
@@ -140,7 +141,8 @@ struct DriveRescueCLI {
         scope: ExtractionScope,
         compress: Bool,
         selectionFile: URL?,
-        verifyCopies: Bool = false
+        verifyCopies: Bool = false,
+        resume: Bool = false
     ) throws -> ProcessRunner {
         var args = ["-m", "drive_rescue", "extract", source, "--to", destination, "--events-json"]
         if dryRun {
@@ -152,6 +154,9 @@ struct DriveRescueCLI {
         }
         if verifyCopies {
             args.append("--verify-copies")
+        }
+        if resume {
+            args.append("--resume")
         }
         if let selectionFile {
             args.append(contentsOf: ["--selection-file", selectionFile.path])
@@ -227,10 +232,12 @@ struct DriveRescueCLIEvent: Decodable {
     let filesFailed: Int?
     let filesVerified: Int?
     let filesVerificationFailed: Int?
+    let filesResumed: Int?
     let bytesPlanned: Int64?
     let bytesCopied: Int64?
     let archivePath: String?
     let reportPath: String?
+    let manifestPath: String?
     let code: String?
     let message: String?
     let requiredBytes: Int64?
@@ -252,10 +259,12 @@ struct DriveRescueCLIEvent: Decodable {
         case filesFailed = "files_failed"
         case filesVerified = "files_verified"
         case filesVerificationFailed = "files_verification_failed"
+        case filesResumed = "files_resumed"
         case bytesPlanned = "bytes_planned"
         case bytesCopied = "bytes_copied"
         case archivePath = "archive_path"
         case reportPath = "report_path"
+        case manifestPath = "manifest_path"
         case requiredBytes = "required_bytes"
         case availableBytes = "available_bytes"
     }

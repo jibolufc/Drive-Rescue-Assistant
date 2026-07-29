@@ -11,6 +11,7 @@ from drive_rescue.core.extractor import (
     extract_files,
     preview_paths,
 )
+from drive_rescue.core.manifest import RecoveryManifest
 from drive_rescue.core.models import ExtractionOptions
 from drive_rescue.core.reporter import write_report
 
@@ -264,6 +265,107 @@ class ExtractorTests(unittest.TestCase):
                 )
 
             self.assertFalse(destination.exists())
+
+    def test_manifest_resumes_completed_folder_copies(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            manifest_path = tmp_path / "reports" / "manifest.json"
+            source.mkdir()
+            (source / "one.txt").write_text("one", encoding="utf-8")
+            (source / "two.txt").write_text("two", encoding="utf-8")
+
+            first = extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=destination,
+                    resume=True,
+                    manifest_path=manifest_path,
+                )
+            )
+            second = extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=destination,
+                    resume=True,
+                    manifest_path=manifest_path,
+                )
+            )
+
+            self.assertEqual(first.files_copied, 2)
+            self.assertEqual(second.files_copied, 0)
+            self.assertEqual(second.files_resumed, 2)
+            self.assertEqual(second.files_skipped, 2)
+            manifest = RecoveryManifest.load(manifest_path, source.resolve())
+            self.assertEqual(set(manifest.entries), {"one.txt", "two.txt"})
+
+    def test_cancelled_folder_extraction_resumes_from_atomic_manifest(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            manifest_path = tmp_path / "reports" / "manifest.json"
+            source.mkdir()
+            (source / "one.txt").write_text("one", encoding="utf-8")
+            (source / "two.txt").write_text("two", encoding="utf-8")
+            cancel_requested = False
+
+            def progress(event):
+                nonlocal cancel_requested
+                if event.phase == "copying" and event.files_completed == 1:
+                    cancel_requested = True
+
+            with self.assertRaises(ExtractionCancelled):
+                extract_files(
+                    ExtractionOptions(
+                        source=source,
+                        destination=destination,
+                        resume=True,
+                        manifest_path=manifest_path,
+                        progress_callback=progress,
+                        cancel_check=lambda: cancel_requested,
+                    )
+                )
+
+            resumed = extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=destination,
+                    resume=True,
+                    manifest_path=manifest_path,
+                )
+            )
+
+            self.assertEqual(resumed.files_resumed, 1)
+            self.assertEqual(resumed.files_copied, 1)
+            self.assertEqual({path.name for path in destination.glob("*.txt")}, {"one.txt", "two.txt"})
+
+    def test_verified_resume_reports_changed_destination(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            manifest_path = tmp_path / "reports" / "manifest.json"
+            source.mkdir()
+            (source / "keep.txt").write_text("good", encoding="utf-8")
+            options = ExtractionOptions(
+                source=source,
+                destination=destination,
+                verify_copies=True,
+                resume=True,
+                manifest_path=manifest_path,
+            )
+
+            extract_files(options)
+            (destination / "keep.txt").write_text("bad!", encoding="utf-8")
+            report = extract_files(options)
+
+            self.assertEqual(report.files_resumed, 0)
+            self.assertEqual(report.files_verification_failed, 1)
+            self.assertEqual(report.files_failed, 0)
+            self.assertEqual(report.files_skipped, 1)
+            self.assertEqual(report.status, "complete_with_errors")
 
 
 if __name__ == "__main__":

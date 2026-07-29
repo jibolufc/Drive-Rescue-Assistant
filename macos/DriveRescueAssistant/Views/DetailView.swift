@@ -140,6 +140,7 @@ private struct MacTransferContent: View {
             .onChange(of: store.compressOutput) { _, compressed in
                 if compressed {
                     store.verifyCopies = false
+                    store.resumeExtractions = false
                 }
             }
 
@@ -149,6 +150,13 @@ private struct MacTransferContent: View {
             .toggleStyle(.checkbox)
             .disabled(store.isExtractionActive || store.compressOutput)
             .accessibilityHint("Checks each folder copy with SHA-256 and records the result in the local report")
+
+            Toggle(isOn: $store.resumeExtractions) {
+                Label("Resume completed files", systemImage: "arrow.clockwise")
+            }
+            .toggleStyle(.checkbox)
+            .disabled(store.isExtractionActive || store.compressOutput)
+            .accessibilityHint("Uses the local recovery manifest to skip matching completed folder copies")
         }
     }
 

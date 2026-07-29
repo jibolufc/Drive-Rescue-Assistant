@@ -78,8 +78,10 @@ Goal: make long extractions dependable.
 - Add optional SHA-256 verification for folder copies and record each digest in
   the local report. Initial implementation is complete; ZIP verification remains
   gated until archive-entry verification is tested.
-- Resume interrupted folder extraction.
-- Record a recovery manifest without storing private file contents.
+- Resume interrupted folder extraction using matching completed-file records.
+  Initial implementation is complete for folder output.
+- Record an atomic local recovery manifest without storing file contents.
+  Initial implementation is complete.
 - Add conflict choices: skip, rename, or replace.
 - Detect source disconnection and resume after reconnection where safe.
 - Add duplicate and already-recovered indicators.

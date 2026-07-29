@@ -27,13 +27,16 @@ struct ExtractionSummary: Equatable {
     var filesFailed: Int = 0
     var filesVerified: Int = 0
     var filesVerificationFailed: Int = 0
+    var filesResumed: Int = 0
     var bytesPlanned: Int64 = 0
     var bytesCopied: Int64 = 0
     var compressed: Bool = false
     var verifyCopies: Bool = false
+    var resume: Bool = false
     var dryRun: Bool = false
     var archivePath: String?
     var reportPath: String?
+    var manifestPath: String?
     var failures: [String] = []
 
     var fileCountSummary: String {

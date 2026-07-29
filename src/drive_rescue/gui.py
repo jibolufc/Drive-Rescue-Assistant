@@ -10,6 +10,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from .core.extractor import ExtractionCancelled, extract_files, preview_paths
+from .core.manifest import default_manifest_path
 from .core.models import DriveInfo, ExtractionOptions, ExtractionProgress, ExtractionReport
 from .core.reporter import write_report
 from .platforms.current import platform_adapter
@@ -49,6 +50,7 @@ class DriveRescueDesktop(tk.Tk):
         self.scope_var = tk.StringVar(value="all")
         self.compress_var = tk.BooleanVar(value=False)
         self.verify_var = tk.BooleanVar(value=False)
+        self.resume_var = tk.BooleanVar(value=True)
         self.status_var = tk.StringVar(value="Connect a drive or choose a source folder.")
         self.summary_var = tk.StringVar(value="No preview yet")
         self.timing_var = tk.StringVar(value="")
@@ -143,6 +145,12 @@ class DriveRescueDesktop(tk.Tk):
             variable=self.verify_var,
         )
         self.verify_check.grid(row=1, column=2, sticky="w", pady=(8, 0))
+        self.resume_check = ttk.Checkbutton(
+            options,
+            text="Resume completed files",
+            variable=self.resume_var,
+        )
+        self.resume_check.grid(row=2, column=2, sticky="w", pady=(8, 0))
 
         actions = ttk.Frame(content)
         actions.grid(row=5, column=0, sticky="ew", pady=(18, 12))
@@ -250,6 +258,8 @@ class DriveRescueDesktop(tk.Tk):
             progress_callback=lambda progress: self.worker_messages.put(("progress", progress)),
             cancel_check=self.cancel_event.is_set,
             verify_copies=self.verify_var.get(),
+            resume=self.resume_var.get(),
+            manifest_path=default_manifest_path(source, destination / "Drive Rescue Reports"),
         )
         self.status_var.set("Copying selected files. Keep both drives connected...")
         self.timing_var.set("Preparing extraction...")
@@ -315,9 +325,12 @@ class DriveRescueDesktop(tk.Tk):
     def _sync_reliability_options(self) -> None:
         if self.compress_var.get():
             self.verify_var.set(False)
+            self.resume_var.set(False)
             self.verify_check.configure(state="disabled")
+            self.resume_check.configure(state="disabled")
         else:
             self.verify_check.configure(state="normal")
+            self.resume_check.configure(state="normal")
 
     def _show_preview(self, items: list[tuple[Path, int]]) -> None:
         self._clear_preview()
@@ -396,9 +409,14 @@ class DriveRescueDesktop(tk.Tk):
                     if report.verify_copies
                     else ""
                 )
+                resumed = (
+                    f" {report.files_resumed} resumed."
+                    if report.files_resumed
+                    else ""
+                )
                 self.status_var.set(
                     f"Finished: {report.files_copied} files copied, "
-                    f"{format_bytes(report.bytes_copied)} written.{verified}"
+                    f"{format_bytes(report.bytes_copied)} written.{verified}{resumed}"
                 )
                 messagebox.showinfo("Extraction complete", self.status_var.get())
         else:
@@ -413,7 +431,12 @@ class DriveRescueDesktop(tk.Tk):
                 f"{'s' if progress.files_total != 1 else ''} ({format_bytes(progress.bytes_total)})."
             )
         elif progress.current_path is not None:
-            action = "Verifying" if progress.phase == "verifying" else "Copying"
+            if progress.phase == "verifying":
+                action = "Verifying"
+            elif progress.phase == "resumed":
+                action = "Already recovered"
+            else:
+                action = "Copying"
             self.status_var.set(f"{action}: {progress.current_path}")
 
         fraction = 0.0

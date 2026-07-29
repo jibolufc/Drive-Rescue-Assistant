@@ -6,6 +6,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
+from .manifest import ManifestEntry, RecoveryManifest
 from .models import ExtractionOptions, ExtractionProgress, ExtractionReport
 
 SCOPE_EXTENSIONS = {
@@ -60,6 +61,8 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
         scope=options.scope,
         compressed=options.compress,
         verify_copies=options.verify_copies,
+        resume=options.resume,
+        manifest_path=options.manifest_path,
     )
 
     if not source.exists():
@@ -73,6 +76,8 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
         raise ValueError(f"Unknown extraction scope: {options.scope}")
     if options.verify_copies and options.compress and not options.dry_run:
         raise ValueError("SHA-256 verification is currently available for folder extraction only.")
+    if options.resume and options.compress and not options.dry_run:
+        raise ValueError("Resume is currently available for folder extraction only.")
 
     plan = _build_plan(source, options, report)
     _emit_progress(options, report, "planned", None, 0, 0)
@@ -114,13 +119,21 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
             temporary_archive.unlink(missing_ok=True)
             archive = zipfile.ZipFile(temporary_archive, mode="w", compression=zipfile.ZIP_DEFLATED)
 
-        _copy_plan(plan, destination, options, report, archive)
+        manifest = None
+        if options.manifest_path is not None and archive is None:
+            manifest = RecoveryManifest.load(options.manifest_path, source)
+            manifest.write(options.manifest_path)
+        _copy_plan(plan, destination, options, report, archive, manifest)
         if archive is not None:
             archive.close()
             archive = None
         if temporary_archive is not None and final_archive is not None:
             temporary_archive.replace(final_archive)
-        report.status = "complete_with_errors" if report.files_failed else "complete"
+        report.status = (
+            "complete_with_errors"
+            if report.files_failed or report.files_verification_failed
+            else "complete"
+        )
         _emit_progress(
             options,
             report,
@@ -182,6 +195,7 @@ def _copy_plan(
     options: ExtractionOptions,
     report: ExtractionReport,
     archive: zipfile.ZipFile | None,
+    manifest: RecoveryManifest | None,
 ) -> None:
     files_completed = 0
     for src_file, rel_path, size in plan:
@@ -196,6 +210,25 @@ def _copy_plan(
                 archive.write(src_file, rel_path.as_posix())
             else:
                 dest_file = destination / rel_path
+                source_stat = src_file.stat()
+                if (
+                    options.resume
+                    and manifest is not None
+                    and _can_resume_file(
+                        rel_path,
+                        dest_file,
+                        source_stat.st_size,
+                        source_stat.st_mtime_ns,
+                        manifest,
+                        options,
+                        report,
+                    )
+                ):
+                    report.files_skipped += 1
+                    report.files_resumed += 1
+                    files_completed += 1
+                    _emit_progress(options, report, "resumed", rel_path, files_completed, report.bytes_copied)
+                    continue
                 if dest_file.exists() and not options.overwrite:
                     report.files_skipped += 1
                     files_completed += 1
@@ -213,6 +246,14 @@ def _copy_plan(
                     else:
                         shutil.copy2(src_file, partial_file)
                     partial_file.replace(dest_file)
+                    if manifest is not None and options.manifest_path is not None:
+                        manifest.entries[rel_path.as_posix()] = ManifestEntry(
+                            source_size=source_stat.st_size,
+                            source_mtime_ns=source_stat.st_mtime_ns,
+                            status="verified" if options.verify_copies else "copied",
+                            sha256=digest if options.verify_copies else None,
+                        )
+                        manifest.write(options.manifest_path)
                 finally:
                     partial_file.unlink(missing_ok=True)
 
@@ -223,6 +264,40 @@ def _copy_plan(
             report.failures.append(f"{src_file}: {exc}")
         files_completed += 1
         _emit_progress(options, report, "copying", rel_path, files_completed, report.bytes_copied)
+
+
+def _can_resume_file(
+    relative_path: Path,
+    destination: Path,
+    source_size: int,
+    source_mtime_ns: int,
+    manifest: RecoveryManifest,
+    options: ExtractionOptions,
+    report: ExtractionReport,
+) -> bool:
+    entry = manifest.entries.get(relative_path.as_posix())
+    if entry is None or entry.status not in {"copied", "verified"}:
+        return False
+    if entry.source_size != source_size or entry.source_mtime_ns != source_mtime_ns:
+        return False
+    try:
+        if not destination.is_file() or destination.stat().st_size != source_size:
+            return False
+        if options.verify_copies:
+            if entry.sha256 is None:
+                return False
+            digest = _sha256_file(destination, options, report)
+            if digest != entry.sha256:
+                report.files_verification_failed += 1
+                report.failures.append(
+                    f"{relative_path}: existing recovered file failed SHA-256 verification."
+                )
+                return False
+            report.files_verified += 1
+            report.sha256_by_path[relative_path.as_posix()] = digest
+        return True
+    except OSError:
+        return False
 
 
 def _copy_and_verify(
