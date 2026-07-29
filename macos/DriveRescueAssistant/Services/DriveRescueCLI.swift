@@ -227,6 +227,7 @@ struct DriveRescueCLIEvent: Decodable {
     let bytesCompleted: Int64?
     let bytesTotal: Int64?
     let currentSize: Int64?
+    let itemStatus: String?
     let filesSeen: Int?
     let filesMatched: Int?
     let filesFiltered: Int?
@@ -236,6 +237,8 @@ struct DriveRescueCLIEvent: Decodable {
     let filesVerified: Int?
     let filesVerificationFailed: Int?
     let filesResumed: Int?
+    let filesAlreadyRecovered: Int?
+    let filesExistingDestination: Int?
     let filesRenamed: Int?
     let filesReplaced: Int?
     let bytesPlanned: Int64?
@@ -255,6 +258,7 @@ struct DriveRescueCLIEvent: Decodable {
         case event, phase, status, code, message, warnings
         case destinationFilesystem = "destination_filesystem"
         case interruptionReason = "interruption_reason"
+        case itemStatus = "item_status"
         case currentPath = "current_path"
         case filesCompleted = "files_completed"
         case filesTotal = "files_total"
@@ -270,6 +274,8 @@ struct DriveRescueCLIEvent: Decodable {
         case filesVerified = "files_verified"
         case filesVerificationFailed = "files_verification_failed"
         case filesResumed = "files_resumed"
+        case filesAlreadyRecovered = "files_already_recovered"
+        case filesExistingDestination = "files_existing_destination"
         case filesRenamed = "files_renamed"
         case filesReplaced = "files_replaced"
         case bytesPlanned = "bytes_planned"

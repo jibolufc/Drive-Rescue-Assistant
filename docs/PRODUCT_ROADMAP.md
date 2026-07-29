@@ -87,7 +87,9 @@ Goal: make long extractions dependable.
 - Detect source or destination disconnection, stop before the path can change
   disks, and resume folder output after reconnection. Initial implementation is
   complete with manual reconnect-and-resume guidance.
-- Add duplicate and already-recovered indicators.
+- Add destination-conflict and already-recovered indicators. Initial
+  manifest-backed preview labels and safer default selection are complete;
+  content-wide duplicate hashing remains outside this milestone.
 - Add destination filesystem warnings for file-size and filename limitations.
   Initial FAT32 4 GB blocking and cross-platform filename warnings are complete.
 - Expand Time Machine and legacy HFS+ explanations.

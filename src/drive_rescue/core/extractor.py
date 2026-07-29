@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .compatibility import inspect_destination_compatibility
 from .manifest import ManifestEntry, RecoveryManifest
-from .models import ExtractionOptions, ExtractionProgress, ExtractionReport
+from .models import ExtractionOptions, ExtractionProgress, ExtractionReport, PreviewItem
 
 SCOPE_EXTENSIONS = {
     "documents": {
@@ -116,6 +116,18 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
     source_device = source.stat().st_dev
     plan = _build_plan(source, options, report)
     _raise_if_drive_changed(source, source_device, report, source=True)
+    recovery_manifest = (
+        RecoveryManifest.load(options.manifest_path, source)
+        if options.manifest_path is not None and not options.compress
+        else None
+    )
+    preview_statuses = _classify_plan(plan, destination, recovery_manifest, options.compress)
+    report.files_already_recovered = sum(
+        status == "already_recovered" for status in preview_statuses.values()
+    )
+    report.files_existing_destination = sum(
+        status == "destination_exists" for status in preview_statuses.values()
+    )
     compatibility = inspect_destination_compatibility(
         destination,
         plan,
@@ -142,6 +154,7 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
                 index,
                 bytes_previewed,
                 current_size=size,
+                item_status=preview_statuses.get(relative_path, "new"),
             )
         report.status = "preview"
         return report
@@ -178,9 +191,8 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
             temporary_archive.unlink(missing_ok=True)
             archive = zipfile.ZipFile(temporary_archive, mode="w", compression=zipfile.ZIP_DEFLATED)
 
-        manifest = None
-        if options.manifest_path is not None and archive is None:
-            manifest = RecoveryManifest.load(options.manifest_path, source)
+        manifest = recovery_manifest
+        if manifest is not None and options.manifest_path is not None:
             manifest.write(options.manifest_path)
         _copy_plan(
             plan,
@@ -399,6 +411,41 @@ def _manifest_destination(
     return destination / stored
 
 
+def _classify_plan(
+    plan: list[tuple[Path, Path, int]],
+    destination: Path,
+    manifest: RecoveryManifest | None,
+    compressed: bool,
+) -> dict[Path, str]:
+    if compressed:
+        return {relative_path: "new" for _source, relative_path, _size in plan}
+
+    statuses: dict[Path, str] = {}
+    for source_file, relative_path, size in plan:
+        recovered_file = _manifest_destination(destination, relative_path, manifest)
+        entry = manifest.entries.get(relative_path.as_posix()) if manifest is not None else None
+        try:
+            source_mtime_ns = source_file.stat().st_mtime_ns
+            recovered_matches = (
+                entry is not None
+                and entry.status in {"copied", "verified"}
+                and entry.source_size == size
+                and entry.source_mtime_ns == source_mtime_ns
+                and recovered_file.is_file()
+                and recovered_file.stat().st_size == size
+            )
+        except OSError:
+            recovered_matches = False
+
+        if recovered_matches:
+            statuses[relative_path] = "already_recovered"
+        elif (destination / relative_path).exists():
+            statuses[relative_path] = "destination_exists"
+        else:
+            statuses[relative_path] = "new"
+    return statuses
+
+
 def _effective_conflict_policy(options: ExtractionOptions) -> str:
     return "replace" if options.overwrite else options.conflict_policy
 
@@ -510,6 +557,7 @@ def _emit_progress(
     bytes_completed: int,
     current_size: int = 0,
     message: str | None = None,
+    item_status: str | None = None,
 ) -> None:
     if options.progress_callback is None:
         return
@@ -523,6 +571,7 @@ def _emit_progress(
             bytes_total=report.bytes_planned,
             current_size=current_size,
             message=message,
+            item_status=item_status,
         )
     )
 
@@ -567,6 +616,38 @@ def preview_paths(source: Path, scope: str = "all", include_hidden: bool = True)
             except OSError:
                 continue
     return matches
+
+
+def preview_items(
+    source: Path,
+    destination: Path,
+    scope: str = "all",
+    include_hidden: bool = True,
+    manifest_path: Path | None = None,
+    compressed: bool = False,
+) -> list[PreviewItem]:
+    events: list[ExtractionProgress] = []
+    extract_files(
+        ExtractionOptions(
+            source=source,
+            destination=destination,
+            dry_run=True,
+            include_hidden=include_hidden,
+            scope=scope,
+            compress=compressed,
+            progress_callback=events.append,
+            manifest_path=manifest_path,
+        )
+    )
+    return [
+        PreviewItem(
+            path=event.current_path,
+            size=event.current_size,
+            status=event.item_status or "new",
+        )
+        for event in events
+        if event.phase == "preview_item" and event.current_path is not None
+    ]
 
 
 def _archive_path(source: Path, destination: Path) -> Path:

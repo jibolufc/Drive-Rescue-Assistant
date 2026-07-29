@@ -51,6 +51,14 @@ class ExtractionProgress:
     bytes_total: int
     current_size: int = 0
     message: str | None = None
+    item_status: str | None = None
+
+
+@dataclass(frozen=True)
+class PreviewItem:
+    path: Path
+    size: int
+    status: str = "new"
 
 
 @dataclass
@@ -77,6 +85,8 @@ class ExtractionReport:
     files_verified: int = 0
     files_verification_failed: int = 0
     files_resumed: int = 0
+    files_already_recovered: int = 0
+    files_existing_destination: int = 0
     files_renamed: int = 0
     files_replaced: int = 0
     bytes_planned: int = 0

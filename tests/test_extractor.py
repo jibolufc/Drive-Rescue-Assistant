@@ -12,6 +12,7 @@ from drive_rescue.core.extractor import (
     InsufficientSpaceError,
     SourceDisconnectedError,
     extract_files,
+    preview_items,
     preview_paths,
 )
 from drive_rescue.core.manifest import RecoveryManifest
@@ -20,6 +21,80 @@ from drive_rescue.core.reporter import write_report
 
 
 class ExtractorTests(unittest.TestCase):
+    def test_preview_marks_matching_manifest_copy_as_already_recovered(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            manifest_path = tmp_path / "reports" / "manifest.json"
+            source.mkdir()
+            (source / "scene.mov").write_text("scene", encoding="utf-8")
+
+            extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=destination,
+                    resume=True,
+                    manifest_path=manifest_path,
+                )
+            )
+            events = []
+            report = extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=destination,
+                    dry_run=True,
+                    manifest_path=manifest_path,
+                    progress_callback=events.append,
+                )
+            )
+
+            item = next(event for event in events if event.phase == "preview_item")
+            self.assertEqual(item.item_status, "already_recovered")
+            self.assertEqual(report.files_already_recovered, 1)
+            self.assertEqual(report.files_existing_destination, 0)
+
+    def test_preview_does_not_claim_recovery_without_matching_manifest(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            source.mkdir()
+            destination.mkdir()
+            (source / "same.txt").write_text("source", encoding="utf-8")
+            (destination / "same.txt").write_text("other!", encoding="utf-8")
+
+            items = preview_items(source, destination)
+
+            self.assertEqual(len(items), 1)
+            self.assertEqual(items[0].status, "destination_exists")
+
+    def test_changed_source_is_destination_exists_not_already_recovered(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            manifest_path = tmp_path / "reports" / "manifest.json"
+            source.mkdir()
+            source_file = source / "notes.txt"
+            source_file.write_text("first", encoding="utf-8")
+            extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=destination,
+                    manifest_path=manifest_path,
+                )
+            )
+            source_file.write_text("changed content", encoding="utf-8")
+
+            items = preview_items(
+                source,
+                destination,
+                manifest_path=manifest_path,
+            )
+
+            self.assertEqual(items[0].status, "destination_exists")
+
     def test_source_disconnect_preserves_manifest_and_resumes_after_reconnect(self):
         with TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

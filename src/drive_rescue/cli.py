@@ -161,7 +161,7 @@ def command_extract(args: argparse.Namespace) -> int:
             resume=args.resume,
             manifest_path=(
                 default_manifest_path(Path(args.source).expanduser().resolve(), report_dir)
-                if not args.dry_run and not args.compress
+                if not args.compress
                 else None
             ),
         )
@@ -245,6 +245,8 @@ def _print_report(report: ExtractionReport, report_path: Path | None) -> None:
     print(f"Files verified: {report.files_verified}")
     print(f"Verification failures: {report.files_verification_failed}")
     print(f"Files resumed: {report.files_resumed}")
+    print(f"Already recovered: {report.files_already_recovered}")
+    print(f"Existing at destination: {report.files_existing_destination}")
     print(f"Files renamed: {report.files_renamed}")
     print(f"Files replaced: {report.files_replaced}")
     print(f"Bytes planned: {_format_bytes(report.bytes_planned)}")
@@ -272,6 +274,7 @@ def _json_progress_callback(progress: ExtractionProgress) -> None:
             "bytes_total": progress.bytes_total,
             "current_size": progress.current_size,
             "message": progress.message,
+            "item_status": progress.item_status,
         }
     )
 
@@ -294,6 +297,8 @@ def _emit_json_summary(report: ExtractionReport, report_path: Path | None, enabl
             "files_verified": report.files_verified,
             "files_verification_failed": report.files_verification_failed,
             "files_resumed": report.files_resumed,
+            "files_already_recovered": report.files_already_recovered,
+            "files_existing_destination": report.files_existing_destination,
             "files_renamed": report.files_renamed,
             "files_replaced": report.files_replaced,
             "bytes_planned": report.bytes_planned,

@@ -25,7 +25,9 @@ a recovered filename, while Replace must be chosen explicitly. If a source or
 destination disconnects, extraction stops before the missing mount path can
 point to another disk; reconnect the same drive and run again with Resume
 enabled. FAT32 destinations block selected files larger than 4 GB and warn
-about ZIP or filename compatibility risks.
+about ZIP or filename compatibility risks. Preview labels distinguish new
+files, existing destination paths, and manifest-backed copies already recovered;
+already-recovered files are deselected by default.
 
 ## Supported Platforms
 

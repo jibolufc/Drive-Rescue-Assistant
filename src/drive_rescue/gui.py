@@ -15,10 +15,10 @@ from .core.extractor import (
     ExtractionCancelled,
     SourceDisconnectedError,
     extract_files,
-    preview_paths,
+    preview_items,
 )
 from .core.manifest import default_manifest_path
-from .core.models import DriveInfo, ExtractionOptions, ExtractionProgress, ExtractionReport
+from .core.models import DriveInfo, ExtractionOptions, ExtractionProgress, ExtractionReport, PreviewItem
 from .core.reporter import write_report
 from .platforms.current import platform_adapter
 
@@ -47,7 +47,7 @@ class DriveRescueDesktop(tk.Tk):
         self._set_window_icon()
 
         self.drives: list[DriveInfo] = []
-        self.preview_items: list[tuple[Path, int]] = []
+        self.preview_items: list[PreviewItem] = []
         self.worker_messages: queue.Queue[tuple[str, object]] = queue.Queue()
         self.cancel_event = threading.Event()
         self.extraction_started_at: float | None = None
@@ -186,11 +186,13 @@ class DriveRescueDesktop(tk.Tk):
         ttk.Button(preview_header, text="Select All", command=self.select_all).grid(row=0, column=2)
         ttk.Button(preview_header, text="Clear", command=self.clear_selection).grid(row=0, column=3, padx=(6, 0))
 
-        columns = ("path", "size")
+        columns = ("path", "status", "size")
         self.preview_tree = ttk.Treeview(content, columns=columns, show="headings", selectmode="extended")
         self.preview_tree.heading("path", text="File")
+        self.preview_tree.heading("status", text="Status")
         self.preview_tree.heading("size", text="Size")
-        self.preview_tree.column("path", minwidth=320, width=560, stretch=True)
+        self.preview_tree.column("path", minwidth=280, width=450, stretch=True)
+        self.preview_tree.column("status", minwidth=120, width=140, stretch=False)
         self.preview_tree.column("size", minwidth=90, width=110, stretch=False, anchor="e")
         self.preview_tree.grid(row=8, column=0, sticky="nsew", pady=(7, 0))
         self.preview_tree.bind("<<TreeviewSelect>>", lambda _event: self._update_selected_summary())
@@ -239,14 +241,32 @@ class DriveRescueDesktop(tk.Tk):
         if path:
             self.destination_var.set(path)
             self.status_var.set("Destination selected. Preview is ready when you are.")
+            self._clear_preview()
 
     def preview(self) -> None:
         source = self._validated_source()
-        if source is None:
+        destination = self._validated_destination()
+        if source is None or destination is None:
+            return
+        if source == destination or source in destination.parents:
+            messagebox.showerror("Choose another destination", "The destination must not be inside the source folder.")
             return
         self.status_var.set("Reading file names and sizes. The source is not being changed...")
         self._set_busy(True)
-        self._run_worker("preview", lambda: preview_paths(source, self.scope_var.get(), include_hidden=False))
+        self._run_worker(
+            "preview",
+            lambda: preview_items(
+                source,
+                destination,
+                self.scope_var.get(),
+                include_hidden=False,
+                manifest_path=default_manifest_path(
+                    source,
+                    destination / "Drive Rescue Reports",
+                ),
+                compressed=self.compress_var.get(),
+            ),
+        )
 
     def extract(self) -> None:
         source = self._validated_source()
@@ -266,7 +286,7 @@ class DriveRescueDesktop(tk.Tk):
         ):
             self.status_var.set("Extraction cancelled before replacing any destination files.")
             return
-        selected = frozenset(self.preview_items[int(item_id)][0] for item_id in selected_ids)
+        selected = frozenset(self.preview_items[int(item_id)].path for item_id in selected_ids)
         self.cancel_event.clear()
         self.extraction_started_at = time.monotonic()
         self.last_report_path = None
@@ -356,6 +376,7 @@ class DriveRescueDesktop(tk.Tk):
         self.extract_button.configure(state="disabled")
 
     def _sync_reliability_options(self) -> None:
+        self._clear_preview()
         if self.compress_var.get():
             self.verify_var.set(False)
             self.resume_var.set(False)
@@ -365,23 +386,55 @@ class DriveRescueDesktop(tk.Tk):
             self.verify_check.configure(state="normal")
             self.resume_check.configure(state="normal")
 
-    def _show_preview(self, items: list[tuple[Path, int]]) -> None:
+    def _show_preview(self, items: list[PreviewItem]) -> None:
         self._clear_preview()
         self.preview_items = items
-        for index, (path, size) in enumerate(items):
-            self.preview_tree.insert("", "end", iid=str(index), values=(str(path), format_bytes(size)))
+        recommended: list[str] = []
+        for index, item in enumerate(items):
+            self.preview_tree.insert(
+                "",
+                "end",
+                iid=str(index),
+                values=(
+                    str(item.path),
+                    self._preview_status_label(item.status),
+                    format_bytes(item.size),
+                ),
+            )
+            if item.status != "already_recovered":
+                recommended.append(str(index))
         if items:
-            self.select_all()
-            self.extract_button.configure(state="normal")
-            self.status_var.set("Preview complete. Deselect anything you do not want to extract.")
+            if recommended:
+                self.preview_tree.selection_set(recommended)
+            self._update_selected_summary()
+            recovered = sum(item.status == "already_recovered" for item in items)
+            existing = sum(item.status == "destination_exists" for item in items)
+            details = []
+            if recovered:
+                details.append(f"{recovered} already recovered")
+            if existing:
+                details.append(f"{existing} already at destination")
+            suffix = f" ({', '.join(details)})" if details else ""
+            self.status_var.set(
+                "Preview complete. Already-recovered files are deselected by default."
+                f"{suffix}"
+            )
         else:
             self.status_var.set("No readable files matched this file type.")
 
     def _update_selected_summary(self) -> None:
         selection = self.preview_tree.selection()
-        total = sum(self.preview_items[int(item_id)][1] for item_id in selection)
+        total = sum(self.preview_items[int(item_id)].size for item_id in selection)
         self.summary_var.set(f"{len(selection)} selected, {format_bytes(total)}")
         self.extract_button.configure(state="normal" if selection else "disabled")
+
+    @staticmethod
+    def _preview_status_label(status: str) -> str:
+        return {
+            "already_recovered": "Already recovered",
+            "destination_exists": "Exists at destination",
+            "new": "New",
+        }.get(status, "New")
 
     def _run_worker(self, kind: str, operation) -> None:
         def run() -> None:

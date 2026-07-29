@@ -52,7 +52,16 @@ final class DriveStore {
     var previewSelectionSummary: String {
         let selected = previewFiles.filter { selectedPreviewPaths.contains($0.path) }
         let bytes = selected.reduce(Int64(0)) { $0 + $1.sizeBytes }
-        return "\(selected.count) selected, \(ByteFormatter.string(bytes))"
+        let recovered = previewFiles.filter { $0.status == "already_recovered" }.count
+        let existing = previewFiles.filter { $0.status == "destination_exists" }.count
+        var parts = ["\(selected.count) selected", ByteFormatter.string(bytes)]
+        if recovered > 0 {
+            parts.append("\(recovered) already recovered")
+        }
+        if existing > 0 {
+            parts.append("\(existing) at destination")
+        }
+        return parts.joined(separator: " • ")
     }
 
     @MainActor
@@ -101,6 +110,7 @@ final class DriveStore {
         if panel.runModal() == .OK, let url = panel.url {
             destinationPath = url.path
             destinationFreeBytes = availableCapacity(at: url)
+            clearPreview()
         }
     }
 
@@ -125,6 +135,15 @@ final class DriveStore {
     @MainActor
     func selectAllPreviewFiles() {
         selectedPreviewPaths = Set(previewFiles.map(\.path))
+    }
+
+    @MainActor
+    func selectRecommendedPreviewFiles() {
+        selectedPreviewPaths = Set(
+            previewFiles
+                .filter { $0.status != "already_recovered" }
+                .map(\.path)
+        )
     }
 
     @MainActor
@@ -362,7 +381,7 @@ final class DriveStore {
             )
             if dryRun {
                 previewFiles = Self.parsePreviewFiles(from: output)
-                selectAllPreviewFiles()
+                selectRecommendedPreviewFiles()
             }
             if isCancellingExtraction || extractionSummary.status == "cancelled" {
                 extractionMode = .cancelled
@@ -480,6 +499,10 @@ final class DriveStore {
         extractionSummary.filesVerificationFailed =
             event.filesVerificationFailed ?? extractionSummary.filesVerificationFailed
         extractionSummary.filesResumed = event.filesResumed ?? extractionSummary.filesResumed
+        extractionSummary.filesAlreadyRecovered =
+            event.filesAlreadyRecovered ?? extractionSummary.filesAlreadyRecovered
+        extractionSummary.filesExistingDestination =
+            event.filesExistingDestination ?? extractionSummary.filesExistingDestination
         extractionSummary.filesRenamed = event.filesRenamed ?? extractionSummary.filesRenamed
         extractionSummary.filesReplaced = event.filesReplaced ?? extractionSummary.filesReplaced
         extractionSummary.bytesPlanned = event.bytesPlanned ?? extractionSummary.bytesPlanned
@@ -503,7 +526,13 @@ final class DriveStore {
                   let path = event.currentPath else {
                 continue
             }
-            files.append(PreviewFile(path: path, sizeBytes: event.currentSize ?? 0))
+            files.append(
+                PreviewFile(
+                    path: path,
+                    sizeBytes: event.currentSize ?? 0,
+                    status: event.itemStatus ?? "new"
+                )
+            )
         }
         return files
     }
@@ -545,6 +574,10 @@ final class DriveStore {
                 summary.filesVerificationFailed =
                     event.filesVerificationFailed ?? summary.filesVerificationFailed
                 summary.filesResumed = event.filesResumed ?? summary.filesResumed
+                summary.filesAlreadyRecovered =
+                    event.filesAlreadyRecovered ?? summary.filesAlreadyRecovered
+                summary.filesExistingDestination =
+                    event.filesExistingDestination ?? summary.filesExistingDestination
                 summary.filesRenamed = event.filesRenamed ?? summary.filesRenamed
                 summary.filesReplaced = event.filesReplaced ?? summary.filesReplaced
                 summary.bytesPlanned = event.bytesPlanned ?? summary.bytesPlanned
@@ -572,6 +605,10 @@ final class DriveStore {
                 summary.filesVerificationFailed = valueAfterColon(line)
             } else if line.hasPrefix("Files resumed:") {
                 summary.filesResumed = valueAfterColon(line)
+            } else if line.hasPrefix("Already recovered:") {
+                summary.filesAlreadyRecovered = valueAfterColon(line)
+            } else if line.hasPrefix("Existing at destination:") {
+                summary.filesExistingDestination = valueAfterColon(line)
             } else if line.hasPrefix("Files renamed:") {
                 summary.filesRenamed = valueAfterColon(line)
             } else if line.hasPrefix("Files replaced:") {
@@ -604,6 +641,16 @@ final class DriveStore {
         }
         if summary.filesResumed > 0 {
             lines.append("\(summary.filesResumed) completed file\(summary.filesResumed == 1 ? "" : "s") resumed from the local manifest.")
+        }
+        if summary.filesAlreadyRecovered > 0 {
+            lines.append(
+                "\(summary.filesAlreadyRecovered) selected file\(summary.filesAlreadyRecovered == 1 ? " was" : "s were") already recorded as recovered before this run."
+            )
+        }
+        if summary.filesExistingDestination > 0 {
+            lines.append(
+                "\(summary.filesExistingDestination) selected file\(summary.filesExistingDestination == 1 ? " has" : "s have") an existing destination path."
+            )
         }
         if summary.filesRenamed > 0 {
             lines.append("\(summary.filesRenamed) existing destination file\(summary.filesRenamed == 1 ? "" : "s") kept with a new name.")

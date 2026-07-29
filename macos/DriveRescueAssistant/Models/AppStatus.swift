@@ -29,6 +29,8 @@ struct ExtractionSummary: Equatable {
     var filesVerified: Int = 0
     var filesVerificationFailed: Int = 0
     var filesResumed: Int = 0
+    var filesAlreadyRecovered: Int = 0
+    var filesExistingDestination: Int = 0
     var filesRenamed: Int = 0
     var filesReplaced: Int = 0
     var bytesPlanned: Int64 = 0
@@ -88,8 +90,31 @@ struct ExtractionProgressState: Equatable {
 struct PreviewFile: Identifiable, Hashable {
     let path: String
     let sizeBytes: Int64
+    let status: String
 
     var id: String { path }
+
+    var statusLabel: String {
+        switch status {
+        case "already_recovered":
+            return "Already recovered"
+        case "destination_exists":
+            return "Exists at destination"
+        default:
+            return "New"
+        }
+    }
+
+    var statusSystemImage: String {
+        switch status {
+        case "already_recovered":
+            return "checkmark.circle"
+        case "destination_exists":
+            return "doc.on.doc"
+        default:
+            return "plus.circle"
+        }
+    }
 }
 
 enum WorkflowMode: String, CaseIterable, Identifiable {

@@ -39,6 +39,12 @@ struct PreviewSelectionView: View {
                                         .lineLimit(1)
                                         .truncationMode(.middle)
                                     Spacer()
+                                    Label(file.statusLabel, systemImage: file.statusSystemImage)
+                                        .font(.caption)
+                                        .foregroundStyle(
+                                            file.status == "already_recovered" ? .green : .secondary
+                                        )
+                                        .fixedSize()
                                     Text(ByteFormatter.string(file.sizeBytes))
                                         .foregroundStyle(.secondary)
                                         .monospacedDigit()
@@ -47,7 +53,9 @@ struct PreviewSelectionView: View {
                             .toggleStyle(.checkbox)
                             .disabled(store.isExtractionActive)
                             .accessibilityLabel(file.path)
-                            .accessibilityValue(ByteFormatter.string(file.sizeBytes))
+                            .accessibilityValue(
+                                "\(file.statusLabel), \(ByteFormatter.string(file.sizeBytes))"
+                            )
                         }
                     }
                     .padding(.vertical, 2)
@@ -127,6 +135,12 @@ struct ExtractionStatusView: View {
                     }
                     if store.extractionSummary.filesResumed > 0 {
                         DetailRow("Resumed", "\(store.extractionSummary.filesResumed)")
+                    }
+                    if store.extractionSummary.filesAlreadyRecovered > 0 {
+                        DetailRow("Already recovered", "\(store.extractionSummary.filesAlreadyRecovered)")
+                    }
+                    if store.extractionSummary.filesExistingDestination > 0 {
+                        DetailRow("Exists at destination", "\(store.extractionSummary.filesExistingDestination)")
                     }
                     if store.extractionSummary.filesRenamed > 0 {
                         DetailRow("Kept both", "\(store.extractionSummary.filesRenamed)")

@@ -95,6 +95,7 @@ struct DriveDetailContent: View {
             .disabled(!canChooseDestination || store.isExtractionActive)
             .accessibilityHint("Creates one ZIP archive at the destination")
             .onChange(of: store.compressOutput) { _, compressed in
+                store.clearPreview()
                 if compressed {
                     store.verifyCopies = false
                     store.resumeExtractions = false
