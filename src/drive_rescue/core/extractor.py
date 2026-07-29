@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import os
+import platform
 import shutil
 import zipfile
 from pathlib import Path
 
+from .compatibility import inspect_destination_compatibility
 from .manifest import ManifestEntry, RecoveryManifest
 from .models import ExtractionOptions, ExtractionProgress, ExtractionReport
 
@@ -51,6 +53,35 @@ class InsufficientSpaceError(OSError):
         )
 
 
+class SourceDisconnectedError(OSError):
+    def __init__(self, report: ExtractionReport):
+        self.report = report
+        report.status = "source_disconnected"
+        report.interruption_reason = "source_disconnected"
+        super().__init__(
+            "The source drive was disconnected. Reconnect the same drive, then resume "
+            "the extraction; completed folder copies are recorded in the local manifest."
+        )
+
+
+class DestinationDisconnectedError(OSError):
+    def __init__(self, report: ExtractionReport):
+        self.report = report
+        report.status = "destination_disconnected"
+        report.interruption_reason = "destination_disconnected"
+        super().__init__(
+            "The destination drive was disconnected or changed. Reconnect the same destination, "
+            "then resume; completed folder copies are recorded in the local manifest."
+        )
+
+
+class DestinationCompatibilityError(OSError):
+    def __init__(self, report: ExtractionReport, message: str):
+        self.report = report
+        report.status = "destination_incompatible"
+        super().__init__(message)
+
+
 def extract_files(options: ExtractionOptions) -> ExtractionReport:
     source = options.source.expanduser().resolve()
     destination = options.destination.expanduser().resolve()
@@ -82,8 +113,22 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
     if options.resume and options.compress and not options.dry_run:
         raise ValueError("Resume is currently available for folder extraction only.")
 
+    source_device = source.stat().st_dev
     plan = _build_plan(source, options, report)
+    _raise_if_drive_changed(source, source_device, report, source=True)
+    compatibility = inspect_destination_compatibility(
+        destination,
+        plan,
+        options.compress,
+        options.destination_filesystem,
+    )
+    report.destination_filesystem = compatibility.filesystem
+    report.warnings.extend(compatibility.warnings)
+    if compatibility.blocking_reason and not options.dry_run:
+        raise DestinationCompatibilityError(report, compatibility.blocking_reason)
     _emit_progress(options, report, "planned", None, 0, 0)
+    for warning in report.warnings:
+        _emit_progress(options, report, "destination_warning", None, 0, 0, message=warning)
 
     if options.dry_run:
         bytes_previewed = 0
@@ -108,7 +153,10 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
             report.status = "insufficient_space"
             raise InsufficientSpaceError(required, available)
 
+    if _missing_external_mount_destination(destination):
+        raise DestinationDisconnectedError(report)
     destination.mkdir(parents=True, exist_ok=True)
+    destination_device = destination.stat().st_dev
     archive: zipfile.ZipFile | None = None
     temporary_archive: Path | None = None
     final_archive: Path | None = None
@@ -134,7 +182,16 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
         if options.manifest_path is not None and archive is None:
             manifest = RecoveryManifest.load(options.manifest_path, source)
             manifest.write(options.manifest_path)
-        _copy_plan(plan, destination, options, report, archive, manifest)
+        _copy_plan(
+            plan,
+            destination,
+            options,
+            report,
+            archive,
+            manifest,
+            source_device,
+            destination_device,
+        )
         if archive is not None:
             archive.close()
             archive = None
@@ -155,6 +212,8 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
         )
     except ExtractionCancelled:
         report.status = "cancelled"
+        raise
+    except (SourceDisconnectedError, DestinationDisconnectedError):
         raise
     finally:
         if archive is not None:
@@ -207,10 +266,14 @@ def _copy_plan(
     report: ExtractionReport,
     archive: zipfile.ZipFile | None,
     manifest: RecoveryManifest | None,
+    source_device: int,
+    destination_device: int,
 ) -> None:
     files_completed = 0
     for src_file, rel_path, size in plan:
         _raise_if_cancelled(options, report)
+        _raise_if_drive_changed(report.source, source_device, report, source=True)
+        _raise_if_drive_changed(destination, destination_device, report, source=False)
         _emit_progress(options, report, "copying", rel_path, files_completed, report.bytes_copied)
         _raise_if_cancelled(options, report)
 
@@ -280,6 +343,8 @@ def _copy_plan(
             report.files_copied += 1
             report.bytes_copied += size
         except OSError as exc:
+            _raise_if_drive_changed(report.source, source_device, report, source=True)
+            _raise_if_drive_changed(destination, destination_device, report, source=False)
             report.files_failed += 1
             report.failures.append(f"{src_file}: {exc}")
         files_completed += 1
@@ -400,6 +465,42 @@ def _raise_if_cancelled(options: ExtractionOptions, report: ExtractionReport) ->
         raise ExtractionCancelled(report)
 
 
+def _raise_if_drive_changed(
+    path: Path,
+    expected_device: int,
+    report: ExtractionReport,
+    *,
+    source: bool,
+) -> None:
+    try:
+        available = path.is_dir() and path.stat().st_dev == expected_device
+    except OSError:
+        available = False
+    if available:
+        return
+    if source:
+        raise SourceDisconnectedError(report)
+    raise DestinationDisconnectedError(report)
+
+
+def _missing_external_mount_destination(destination: Path) -> bool:
+    if destination.exists():
+        return False
+    system = platform.system().lower()
+    parts = destination.parts
+    if system == "darwin" and len(parts) >= 3 and parts[:2] == ("/", "Volumes"):
+        return not Path(*parts[:3]).exists()
+    if system == "linux":
+        prefixes = (("/", "media"), ("/", "mnt"), ("/", "run", "media"))
+        for prefix in prefixes:
+            if parts[: len(prefix)] == prefix and len(parts) > len(prefix):
+                mount_root = Path(*parts[: len(prefix) + 1])
+                return not mount_root.exists()
+    if system == "windows" and destination.drive:
+        return not Path(destination.anchor).exists()
+    return False
+
+
 def _emit_progress(
     options: ExtractionOptions,
     report: ExtractionReport,
@@ -408,6 +509,7 @@ def _emit_progress(
     files_completed: int,
     bytes_completed: int,
     current_size: int = 0,
+    message: str | None = None,
 ) -> None:
     if options.progress_callback is None:
         return
@@ -420,6 +522,7 @@ def _emit_progress(
             bytes_completed=bytes_completed,
             bytes_total=report.bytes_planned,
             current_size=current_size,
+            message=message,
         )
     )
 

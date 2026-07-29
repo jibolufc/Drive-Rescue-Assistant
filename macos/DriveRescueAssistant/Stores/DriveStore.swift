@@ -368,6 +368,17 @@ final class DriveStore {
                 extractionMode = .cancelled
                 activityLog = Self.buildCancellationMessage(summary: extractionSummary, elapsed: extractionElapsedSeconds)
                 isCancellingExtraction = false
+            } else if extractionSummary.status == "source_disconnected" ||
+                        extractionSummary.status == "destination_disconnected" {
+                extractionMode = .interrupted
+                activityLog = Self.buildInterruptionMessage(
+                    summary: extractionSummary,
+                    elapsed: extractionElapsedSeconds
+                )
+            } else if extractionSummary.status == "destination_incompatible" {
+                extractionMode = .failed
+                activityLog = extractionErrorMessage ??
+                    "The destination format cannot store one or more selected files. Choose another destination."
             } else {
                 extractionMode = .complete
                 activityLog = Self.buildCompletionMessage(summary: extractionSummary, elapsed: extractionElapsedSeconds)
@@ -439,6 +450,9 @@ final class DriveStore {
             applySummaryEvent(event)
         case "error":
             extractionErrorMessage = event.message
+            if event.code == "source_disconnected" || event.code == "destination_disconnected" {
+                extractionSummary.interruptionReason = event.code
+            }
             if event.code == "insufficient_space" {
                 extractionSummary.bytesPlanned = event.requiredBytes ?? extractionSummary.bytesPlanned
                 destinationFreeBytes = event.availableBytes ?? destinationFreeBytes
@@ -451,6 +465,11 @@ final class DriveStore {
     @MainActor
     private func applySummaryEvent(_ event: DriveRescueCLIEvent) {
         extractionSummary.status = event.status ?? extractionSummary.status
+        extractionSummary.destinationFilesystem =
+            event.destinationFilesystem ?? extractionSummary.destinationFilesystem
+        extractionSummary.interruptionReason =
+            event.interruptionReason ?? extractionSummary.interruptionReason
+        extractionSummary.warnings = event.warnings ?? extractionSummary.warnings
         extractionSummary.filesSeen = event.filesSeen ?? extractionSummary.filesSeen
         extractionSummary.filesMatched = event.filesMatched ?? extractionSummary.filesMatched
         extractionSummary.filesFiltered = event.filesFiltered ?? extractionSummary.filesFiltered
@@ -511,6 +530,11 @@ final class DriveStore {
                ),
                event.event == "summary" {
                 summary.status = event.status ?? summary.status
+                summary.destinationFilesystem =
+                    event.destinationFilesystem ?? summary.destinationFilesystem
+                summary.interruptionReason =
+                    event.interruptionReason ?? summary.interruptionReason
+                summary.warnings = event.warnings ?? summary.warnings
                 summary.filesSeen = event.filesSeen ?? summary.filesSeen
                 summary.filesMatched = event.filesMatched ?? summary.filesMatched
                 summary.filesFiltered = event.filesFiltered ?? summary.filesFiltered
@@ -587,11 +611,40 @@ final class DriveStore {
         if summary.filesReplaced > 0 {
             lines.append("\(summary.filesReplaced) existing destination file\(summary.filesReplaced == 1 ? "" : "s") replaced.")
         }
+        if let filesystem = summary.destinationFilesystem, !filesystem.isEmpty {
+            lines.append("Destination format: \(filesystem.uppercased())")
+        }
+        lines.append(contentsOf: summary.warnings.map { "Warning: \($0)" })
         if let archivePath = summary.archivePath, !archivePath.isEmpty {
             lines.append("Archive: \(archivePath)")
         }
         if let reportPath = summary.reportPath, !reportPath.isEmpty {
             lines.append("Report: \(reportPath)")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func buildInterruptionMessage(
+        summary: ExtractionSummary,
+        elapsed: TimeInterval
+    ) -> String {
+        let sourceWasDisconnected = summary.interruptionReason == "source_disconnected"
+        var lines = [
+            sourceWasDisconnected
+                ? "The source drive was disconnected."
+                : "The destination drive was disconnected or changed.",
+            "Reconnect the same drive, keep Resume enabled, then select Extract Files again.",
+            "Elapsed: \(formatElapsed(elapsed))"
+        ]
+        if summary.filesCopied > 0 {
+            lines.append(
+                "\(summary.filesCopied) completed file\(summary.filesCopied == 1 ? "" : "s") were kept."
+            )
+        }
+        if summary.compressed {
+            lines.append("The incomplete ZIP archive was removed; ZIP extraction must restart.")
+        } else if let manifestPath = summary.manifestPath, !manifestPath.isEmpty {
+            lines.append("Resume record: \(manifestPath)")
         }
         return lines.joined(separator: "\n")
     }

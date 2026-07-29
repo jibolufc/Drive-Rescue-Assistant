@@ -9,7 +9,14 @@ import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from .core.extractor import ExtractionCancelled, extract_files, preview_paths
+from .core.extractor import (
+    DestinationCompatibilityError,
+    DestinationDisconnectedError,
+    ExtractionCancelled,
+    SourceDisconnectedError,
+    extract_files,
+    preview_paths,
+)
 from .core.manifest import default_manifest_path
 from .core.models import DriveInfo, ExtractionOptions, ExtractionProgress, ExtractionReport
 from .core.reporter import write_report
@@ -300,6 +307,15 @@ class DriveRescueDesktop(tk.Tk):
         except ExtractionCancelled as exc:
             write_report(exc.report, report_dir)
             return ("cancelled", exc.report)
+        except (SourceDisconnectedError, DestinationDisconnectedError) as exc:
+            if isinstance(exc, SourceDisconnectedError):
+                try:
+                    write_report(exc.report, report_dir)
+                except OSError:
+                    pass
+            return (exc.report.status, exc.report)
+        except DestinationCompatibilityError as exc:
+            return ("destination_incompatible", exc.report)
 
     def open_report(self) -> None:
         if self.last_report_path is None:
@@ -414,6 +430,24 @@ class DriveRescueDesktop(tk.Tk):
                     f"{'s were' if report.files_copied != 1 else ' was'} kept."
                 )
                 messagebox.showinfo("Extraction cancelled", self.status_var.get())
+            elif outcome == "source_disconnected":
+                self.status_var.set(
+                    "Source disconnected. Reconnect the same drive, keep Resume enabled, "
+                    "then select Extract Files again."
+                )
+                messagebox.showwarning("Reconnect the source drive", self.status_var.get())
+            elif outcome == "destination_disconnected":
+                self.status_var.set(
+                    "Destination disconnected or changed. Reconnect the same destination, "
+                    "keep Resume enabled, then select Extract Files again."
+                )
+                messagebox.showwarning("Reconnect the destination drive", self.status_var.get())
+            elif outcome == "destination_incompatible":
+                self.status_var.set(
+                    "The destination format cannot store one or more selected files. "
+                    "Choose another destination."
+                )
+                messagebox.showerror("Choose another destination", self.status_var.get())
             elif report.files_failed:
                 self.status_var.set(
                     f"Finished with unreadable files: {report.files_copied} copied, "
@@ -440,7 +474,13 @@ class DriveRescueDesktop(tk.Tk):
                     f"Finished: {report.files_copied} files copied, "
                     f"{format_bytes(report.bytes_copied)} written.{verified}{resumed}{conflicts}"
                 )
-                messagebox.showinfo("Extraction complete", self.status_var.get())
+                if report.warnings:
+                    messagebox.showwarning(
+                        "Extraction complete with destination warnings",
+                        f"{self.status_var.get()}\n\n" + "\n".join(report.warnings),
+                    )
+                else:
+                    messagebox.showinfo("Extraction complete", self.status_var.get())
         else:
             self.extraction_started_at = None
             self.status_var.set(f"Could not complete the operation: {payload}")
@@ -452,6 +492,8 @@ class DriveRescueDesktop(tk.Tk):
                 f"Ready to copy {progress.files_total} file"
                 f"{'s' if progress.files_total != 1 else ''} ({format_bytes(progress.bytes_total)})."
             )
+        elif progress.phase == "destination_warning" and progress.message:
+            self.status_var.set(progress.message)
         elif progress.current_path is not None:
             if progress.phase == "verifying":
                 action = "Verifying"

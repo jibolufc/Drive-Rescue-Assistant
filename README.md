@@ -21,7 +21,11 @@ folder copies. Verified file digests are written only to the local extraction
 report. Folder output also records an atomic local recovery manifest so matching
 completed files can be resumed after interruption. ZIP verification and resume
 are not enabled yet. Existing destination files default to Skip; Keep Both uses
-a recovered filename, while Replace must be chosen explicitly.
+a recovered filename, while Replace must be chosen explicitly. If a source or
+destination disconnects, extraction stops before the missing mount path can
+point to another disk; reconnect the same drive and run again with Resume
+enabled. FAT32 destinations block selected files larger than 4 GB and warn
+about ZIP or filename compatibility risks.
 
 ## Supported Platforms
 

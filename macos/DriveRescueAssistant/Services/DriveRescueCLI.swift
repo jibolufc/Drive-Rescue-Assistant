@@ -174,7 +174,7 @@ struct DriveRescueCLI {
                 "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
                 "PYTHONUNBUFFERED": "1"
             ],
-            acceptedExitCodes: [0, 2, 130]
+            acceptedExitCodes: [0, 2, 5, 6, 130]
         )
     }
 
@@ -245,11 +245,16 @@ struct DriveRescueCLIEvent: Decodable {
     let manifestPath: String?
     let code: String?
     let message: String?
+    let destinationFilesystem: String?
+    let interruptionReason: String?
+    let warnings: [String]?
     let requiredBytes: Int64?
     let availableBytes: Int64?
 
     enum CodingKeys: String, CodingKey {
-        case event, phase, status, code, message
+        case event, phase, status, code, message, warnings
+        case destinationFilesystem = "destination_filesystem"
+        case interruptionReason = "interruption_reason"
         case currentPath = "current_path"
         case filesCompleted = "files_completed"
         case filesTotal = "files_total"

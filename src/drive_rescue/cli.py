@@ -7,7 +7,14 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-from .core.extractor import ExtractionCancelled, InsufficientSpaceError, extract_files
+from .core.extractor import (
+    DestinationCompatibilityError,
+    DestinationDisconnectedError,
+    ExtractionCancelled,
+    InsufficientSpaceError,
+    SourceDisconnectedError,
+    extract_files,
+)
 from .core.manifest import default_manifest_path
 from .core.models import DriveInfo, ExtractionOptions, ExtractionProgress, ExtractionReport
 from .core.reporter import write_report
@@ -161,10 +168,39 @@ def command_extract(args: argparse.Namespace) -> int:
         report = extract_files(options)
     except ExtractionCancelled as exc:
         report = exc.report
-        report_path = write_report(report, report_dir)
+        report_path = _try_write_report(report, report_dir)
         _print_report(report, report_path)
         _emit_json_summary(report, report_path, args.events_json)
         return 130
+    except (SourceDisconnectedError, DestinationDisconnectedError) as exc:
+        report = exc.report
+        report_path = (
+            None
+            if isinstance(exc, DestinationDisconnectedError)
+            else _try_write_report(report, report_dir)
+        )
+        code = report.interruption_reason or "drive_disconnected"
+        if args.events_json:
+            _emit_json_event({"event": "error", "code": code, "message": str(exc)})
+        _print_report(report, report_path)
+        _emit_json_summary(report, report_path, args.events_json)
+        print(str(exc), file=sys.stderr)
+        return 5
+    except DestinationCompatibilityError as exc:
+        report = exc.report
+        if args.events_json:
+            _emit_json_event(
+                {
+                    "event": "error",
+                    "code": "destination_incompatible",
+                    "message": str(exc),
+                    "destination_filesystem": report.destination_filesystem,
+                    "warnings": report.warnings,
+                }
+            )
+            _emit_json_summary(report, None, True)
+        print(str(exc), file=sys.stderr)
+        return 6
     except InsufficientSpaceError as exc:
         if args.events_json:
             _emit_json_event(
@@ -193,13 +229,14 @@ def command_extract(args: argparse.Namespace) -> int:
     return 0 if report.files_failed == 0 else 2
 
 
-def _print_report(report: ExtractionReport, report_path: Path) -> None:
+def _print_report(report: ExtractionReport, report_path: Path | None) -> None:
     verb = "planned" if report.dry_run else "copied"
     print(f"Files seen: {report.files_seen}")
     print(f"Scope: {report.scope}")
     print(f"Compressed: {'yes' if report.compressed else 'no'}")
     print(f"SHA-256 verification: {'yes' if report.verify_copies else 'no'}")
     print(f"Resume: {'yes' if report.resume else 'no'}")
+    print(f"Destination format: {report.destination_filesystem or 'unknown'}")
     print(f"Files matched: {report.files_matched}")
     print(f"Files filtered out: {report.files_filtered}")
     print(f"Files {verb}: {report.files_matched - report.files_skipped - report.files_failed if report.dry_run else report.files_copied}")
@@ -217,7 +254,10 @@ def _print_report(report: ExtractionReport, report_path: Path) -> None:
         print(f"Archive: {report.archive_path}")
     if report.manifest_path:
         print(f"Manifest: {report.manifest_path}")
-    print(f"Report: {report_path}")
+    for warning in report.warnings:
+        print(f"Warning: {warning}")
+    if report_path:
+        print(f"Report: {report_path}")
 
 
 def _json_progress_callback(progress: ExtractionProgress) -> None:
@@ -231,17 +271,20 @@ def _json_progress_callback(progress: ExtractionProgress) -> None:
             "bytes_completed": progress.bytes_completed,
             "bytes_total": progress.bytes_total,
             "current_size": progress.current_size,
+            "message": progress.message,
         }
     )
 
 
-def _emit_json_summary(report: ExtractionReport, report_path: Path, enabled: bool) -> None:
+def _emit_json_summary(report: ExtractionReport, report_path: Path | None, enabled: bool) -> None:
     if not enabled:
         return
     _emit_json_event(
         {
             "event": "summary",
             "status": report.status,
+            "destination_filesystem": report.destination_filesystem,
+            "interruption_reason": report.interruption_reason,
             "files_seen": report.files_seen,
             "files_matched": report.files_matched,
             "files_filtered": report.files_filtered,
@@ -257,9 +300,17 @@ def _emit_json_summary(report: ExtractionReport, report_path: Path, enabled: boo
             "bytes_copied": report.bytes_copied,
             "archive_path": str(report.archive_path) if report.archive_path else None,
             "manifest_path": str(report.manifest_path) if report.manifest_path else None,
-            "report_path": str(report_path),
+            "report_path": str(report_path) if report_path else None,
+            "warnings": report.warnings,
         }
     )
+
+
+def _try_write_report(report: ExtractionReport, report_dir: Path) -> Path | None:
+    try:
+        return write_report(report, report_dir)
+    except OSError:
+        return None
 
 
 def _emit_json_event(payload: dict) -> None:

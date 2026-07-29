@@ -6,8 +6,11 @@ import unittest
 from unittest.mock import patch
 
 from drive_rescue.core.extractor import (
+    DestinationCompatibilityError,
+    DestinationDisconnectedError,
     ExtractionCancelled,
     InsufficientSpaceError,
+    SourceDisconnectedError,
     extract_files,
     preview_paths,
 )
@@ -17,6 +20,124 @@ from drive_rescue.core.reporter import write_report
 
 
 class ExtractorTests(unittest.TestCase):
+    def test_source_disconnect_preserves_manifest_and_resumes_after_reconnect(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            detached_source = tmp_path / "source-detached"
+            destination = tmp_path / "destination"
+            manifest_path = tmp_path / "reports" / "manifest.json"
+            source.mkdir()
+            (source / "one.txt").write_text("one", encoding="utf-8")
+            (source / "two.txt").write_text("two", encoding="utf-8")
+            disconnected = False
+
+            def disconnect_after_first_copy(progress):
+                nonlocal disconnected
+                if progress.phase == "copying" and progress.files_completed == 1 and not disconnected:
+                    source.rename(detached_source)
+                    disconnected = True
+
+            with self.assertRaises(SourceDisconnectedError) as context:
+                extract_files(
+                    ExtractionOptions(
+                        source=source,
+                        destination=destination,
+                        resume=True,
+                        manifest_path=manifest_path,
+                        progress_callback=disconnect_after_first_copy,
+                    )
+                )
+
+            self.assertEqual(context.exception.report.status, "source_disconnected")
+            self.assertEqual(context.exception.report.files_copied, 1)
+            self.assertTrue(manifest_path.is_file())
+
+            detached_source.rename(source)
+            resumed = extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=destination,
+                    resume=True,
+                    manifest_path=manifest_path,
+                )
+            )
+
+            self.assertEqual(resumed.files_resumed, 1)
+            self.assertEqual(resumed.files_copied, 1)
+            self.assertEqual(
+                {path.name for path in destination.glob("*.txt")},
+                {"one.txt", "two.txt"},
+            )
+
+    def test_destination_disconnect_stops_before_path_can_be_recreated(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            detached_destination = tmp_path / "destination-detached"
+            manifest_path = destination / "Drive Rescue Reports" / "manifest.json"
+            source.mkdir()
+            destination.mkdir()
+            (source / "one.txt").write_text("one", encoding="utf-8")
+            (source / "two.txt").write_text("two", encoding="utf-8")
+            disconnected = False
+
+            def disconnect_after_first_copy(progress):
+                nonlocal disconnected
+                if progress.phase == "copying" and progress.files_completed == 1 and not disconnected:
+                    destination.rename(detached_destination)
+                    disconnected = True
+
+            with self.assertRaises(DestinationDisconnectedError) as context:
+                extract_files(
+                    ExtractionOptions(
+                        source=source,
+                        destination=destination,
+                        resume=True,
+                        manifest_path=manifest_path,
+                        progress_callback=disconnect_after_first_copy,
+                    )
+                )
+
+            self.assertEqual(context.exception.report.status, "destination_disconnected")
+            self.assertFalse(destination.exists())
+            self.assertEqual(len(list(detached_destination.glob("*.txt"))), 1)
+
+            detached_destination.rename(destination)
+            resumed = extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=destination,
+                    resume=True,
+                    manifest_path=manifest_path,
+                )
+            )
+
+            self.assertEqual(resumed.files_resumed, 1)
+            self.assertEqual(resumed.files_copied, 1)
+
+    def test_fat32_large_file_is_blocked_before_copy(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            source.mkdir()
+            with (source / "film.mov").open("wb") as handle:
+                handle.truncate(4 * 1024 * 1024 * 1024)
+
+            with self.assertRaises(DestinationCompatibilityError) as context:
+                extract_files(
+                    ExtractionOptions(
+                        source=source,
+                        destination=destination,
+                        destination_filesystem="fat32",
+                    )
+                )
+
+            self.assertIn("larger than 4 GB", str(context.exception))
+            self.assertFalse(destination.exists())
+
     def test_dry_run_counts_files_without_copying(self):
         with TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

@@ -1,6 +1,6 @@
 # Drive Rescue Assistant Product Roadmap
 
-Last reviewed: 27 July 2026
+Last reviewed: 29 July 2026
 
 ## Product Lines
 
@@ -84,9 +84,12 @@ Goal: make long extractions dependable.
   Initial implementation is complete.
 - Add conflict choices: skip, keep both with a recovered name, or explicitly
   confirmed replace. Initial implementation is complete.
-- Detect source disconnection and resume after reconnection where safe.
+- Detect source or destination disconnection, stop before the path can change
+  disks, and resume folder output after reconnection. Initial implementation is
+  complete with manual reconnect-and-resume guidance.
 - Add duplicate and already-recovered indicators.
 - Add destination filesystem warnings for file-size and filename limitations.
+  Initial FAT32 4 GB blocking and cross-platform filename warnings are complete.
 - Expand Time Machine and legacy HFS+ explanations.
 - Build a synthetic-drive and damaged-file test corpus.
 

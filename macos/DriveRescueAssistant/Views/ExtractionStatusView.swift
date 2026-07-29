@@ -210,6 +210,8 @@ struct ExtractionStatusView: View {
             return "Extraction complete."
         case .cancelled:
             return "Extraction cancelled."
+        case .interrupted:
+            return "Drive disconnected. Reconnect and resume."
         case .failed:
             return "Extraction failed."
         case .idle:
@@ -258,6 +260,8 @@ struct ExtractionStatusView: View {
             return store.extractionSummary.filesFailed > 0 ? "exclamationmark.circle" : "checkmark.circle"
         case .cancelled:
             return "xmark.circle"
+        case .interrupted:
+            return "externaldrive.badge.exclamationmark"
         case .failed:
             return "exclamationmark.triangle"
         default:
@@ -271,6 +275,8 @@ struct ExtractionStatusView: View {
             return .green
         case .failed:
             return .red
+        case .interrupted:
+            return .orange
         default:
             return .secondary
         }

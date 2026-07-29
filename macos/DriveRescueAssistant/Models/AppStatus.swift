@@ -14,6 +14,7 @@ enum ExtractionMode {
     case cancelling
     case complete
     case cancelled
+    case interrupted
     case failed
 }
 
@@ -39,7 +40,10 @@ struct ExtractionSummary: Equatable {
     var archivePath: String?
     var reportPath: String?
     var manifestPath: String?
+    var destinationFilesystem: String?
+    var interruptionReason: String?
     var failures: [String] = []
+    var warnings: [String] = []
 
     var fileCountSummary: String {
         if dryRun {

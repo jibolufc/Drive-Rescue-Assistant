@@ -38,6 +38,7 @@ class ExtractionOptions:
     verify_copies: bool = False
     resume: bool = False
     manifest_path: Path | None = None
+    destination_filesystem: str | None = None
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,7 @@ class ExtractionProgress:
     bytes_completed: int
     bytes_total: int
     current_size: int = 0
+    message: str | None = None
 
 
 @dataclass
@@ -63,6 +65,8 @@ class ExtractionReport:
     archive_path: Path | None = None
     manifest_path: Path | None = None
     report_path: Path | None = None
+    destination_filesystem: str | None = None
+    interruption_reason: str | None = None
     status: str = "running"
     files_seen: int = 0
     files_matched: int = 0
@@ -78,4 +82,5 @@ class ExtractionReport:
     bytes_planned: int = 0
     bytes_copied: int = 0
     failures: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
     sha256_by_path: dict[str, str] = field(default_factory=dict)
