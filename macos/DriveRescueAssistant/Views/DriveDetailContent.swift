@@ -56,6 +56,9 @@ struct DriveDetailContent: View {
             DetailRow("Mount", PathLabel.compact(drive.mountPath))
             DetailRow("Device", drive.deviceID ?? "Unknown")
             DetailRow("Format", drive.filesystem?.uppercased() ?? "Unknown")
+            if let partitionScheme = drive.partitionScheme {
+                DetailRow("Partition", partitionScheme.replacingOccurrences(of: "_", with: " "))
+            }
             DetailRow("Size", ByteFormatter.string(drive.sizeBytes))
             DetailRow("Free", drive.mountPath == nil ? "Unknown" : ByteFormatter.string(drive.freeBytes))
             DetailRow("Writable", writableText)
@@ -230,6 +233,9 @@ struct DriveDetailContent: View {
     }
 
     private var notes: [String] {
+        if !drive.guidance.isEmpty {
+            return drive.guidance + physicalDriveWarning
+        }
         if !drive.warnings.isEmpty {
             return drive.warnings + physicalDriveWarning
         }

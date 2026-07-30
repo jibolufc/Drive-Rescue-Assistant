@@ -16,8 +16,9 @@ The simple workflow remains the default even after advanced editions exist.
 
 ## Current Position: v0.5.0 Development
 
-Status: v0.4.0-beta is available to testers. Reliable Rescue work has started
-in the shared cross-platform extraction engine.
+Status: v0.5.0-beta is feature-complete for owner testing. Real-drive and
+clean-machine feedback remain required before the Reliable Rescue exit criteria
+are complete.
 
 Implemented:
 
@@ -92,8 +93,12 @@ Goal: make long extractions dependable.
   content-wide duplicate hashing remains outside this milestone.
 - Add destination filesystem warnings for file-size and filename limitations.
   Initial FAT32 4 GB blocking and cross-platform filename warnings are complete.
-- Expand Time Machine and legacy HFS+ explanations.
-- Build a synthetic-drive and damaged-file test corpus.
+- Expand Time Machine and legacy HFS+ explanations. Initial cross-platform
+  guidance for APFS Time Machine, legacy HFS+, Apple Partition Map, and
+  permission boundaries is complete.
+- Build a synthetic-drive and damaged-file test corpus. Generated, private-data-
+  free corpus coverage is complete for malformed media, unreadable files,
+  conflicts, manifests, and verified copies.
 
 Exit criteria:
 

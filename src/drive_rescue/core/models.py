@@ -11,6 +11,7 @@ class DriveInfo:
     mount_path: Path | None
     device_id: str | None = None
     filesystem: str | None = None
+    partition_scheme: str | None = None
     size_bytes: int | None = None
     free_bytes: int | None = None
     is_external: bool | None = None
@@ -19,6 +20,7 @@ class DriveInfo:
     is_time_machine: bool = False
     is_encrypted: bool | None = None
     warnings: tuple[str, ...] = field(default_factory=tuple)
+    guidance: tuple[str, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)

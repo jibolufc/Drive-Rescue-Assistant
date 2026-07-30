@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 from drive_rescue.core.models import DriveInfo
-from drive_rescue.core.safety import looks_like_time_machine
+from drive_rescue.core.safety import looks_like_time_machine, with_guidance
 from .base import inspect_path
 
 
@@ -18,10 +18,21 @@ def scan_drives() -> list[DriveInfo]:
 
     drives: list[DriveInfo] = []
     for disk in listing.get("AllDisksAndPartitions", []):
+        partition_scheme = disk.get("Content")
         for partition in disk.get("Partitions", []):
-            _append_diskutil_drive(drives, partition.get("DeviceIdentifier"), partition.get("VolumeName"))
+            _append_diskutil_drive(
+                drives,
+                partition.get("DeviceIdentifier"),
+                partition.get("VolumeName"),
+                partition_scheme,
+            )
             for apfs_volume in partition.get("APFSVolumes", []) or []:
-                _append_diskutil_drive(drives, apfs_volume.get("DeviceIdentifier"), apfs_volume.get("VolumeName"))
+                _append_diskutil_drive(
+                    drives,
+                    apfs_volume.get("DeviceIdentifier"),
+                    apfs_volume.get("VolumeName"),
+                    partition_scheme,
+                )
     return drives
 
 
@@ -37,7 +48,7 @@ def inspect_drive(target: str) -> DriveInfo:
     if mount_point:
         return inspect_path(Path(mount_point))
     if info:
-        return _drive_from_diskutil_info(identifier, info, None)
+        return _drive_from_diskutil_info(identifier, info, None, _partition_scheme(info))
     raise FileNotFoundError(f"Drive or mount path not found: {target}")
 
 
@@ -49,7 +60,12 @@ def _diskutil_info(identifier: str) -> dict:
         return {}
 
 
-def _append_diskutil_drive(drives: list[DriveInfo], identifier: str | None, fallback_name: str | None) -> None:
+def _append_diskutil_drive(
+    drives: list[DriveInfo],
+    identifier: str | None,
+    fallback_name: str | None,
+    partition_scheme: str | None,
+) -> None:
     if not identifier:
         return
     info = _diskutil_info(identifier)
@@ -57,10 +73,15 @@ def _append_diskutil_drive(drives: list[DriveInfo], identifier: str | None, fall
         return
     if not _is_user_visible_volume(info, fallback_name):
         return
-    drives.append(_drive_from_diskutil_info(identifier, info, fallback_name))
+    drives.append(_drive_from_diskutil_info(identifier, info, fallback_name, partition_scheme))
 
 
-def _drive_from_diskutil_info(identifier: str, info: dict, fallback_name: str | None) -> DriveInfo:
+def _drive_from_diskutil_info(
+    identifier: str,
+    info: dict,
+    fallback_name: str | None,
+    partition_scheme: str | None,
+) -> DriveInfo:
     mount_point = info.get("MountPoint")
     path = Path(mount_point) if mount_point else None
     external = info.get("Ejectable") or info.get("Removable") or info.get("BusProtocol") in {"USB", "Thunderbolt"}
@@ -71,20 +92,30 @@ def _drive_from_diskutil_info(identifier: str, info: dict, fallback_name: str | 
     if path is None:
         writable = None
 
-    return DriveInfo(
-        name=info.get("VolumeName") or fallback_name or identifier,
-        mount_path=path,
-        device_id=f"/dev/{identifier}",
-        filesystem=info.get("FilesystemType") or info.get("TypeBundle"),
-        size_bytes=info.get("TotalSize"),
-        free_bytes=info.get("FreeSpace"),
-        is_external=bool(external),
-        is_removable=bool(info.get("Removable") or info.get("Ejectable")),
-        is_writable=writable,
-        is_time_machine=looks_like_time_machine(path),
-        is_encrypted=info.get("Encryption") not in (None, "None"),
-        warnings=warnings,
+    return with_guidance(
+        DriveInfo(
+            name=info.get("VolumeName") or fallback_name or identifier,
+            mount_path=path,
+            device_id=f"/dev/{identifier}",
+            filesystem=info.get("FilesystemType") or info.get("TypeBundle"),
+            partition_scheme=partition_scheme,
+            size_bytes=info.get("TotalSize"),
+            free_bytes=info.get("FreeSpace"),
+            is_external=bool(external),
+            is_removable=bool(info.get("Removable") or info.get("Ejectable")),
+            is_writable=writable,
+            is_time_machine=looks_like_time_machine(path),
+            is_encrypted=info.get("Encryption") not in (None, "None"),
+            warnings=warnings,
+        )
     )
+
+
+def _partition_scheme(info: dict) -> str | None:
+    parent = info.get("ParentWholeDisk")
+    if not parent:
+        return info.get("Content")
+    return _diskutil_info(parent).get("Content")
 
 
 def _is_user_visible_volume(info: dict, fallback_name: str | None) -> bool:
@@ -113,7 +144,7 @@ def _scan_mount_fallback() -> list[DriveInfo]:
             continue
         detail_parts = {part.strip() for part in details.rstrip(")").split(",")}
         path = Path(mount_text)
-        drives.append(
+        drives.append(with_guidance(
             DriveInfo(
                 name=path.name,
                 mount_path=path,
@@ -125,5 +156,5 @@ def _scan_mount_fallback() -> list[DriveInfo]:
                 is_time_machine=looks_like_time_machine(path),
                 warnings=("diskutil unavailable; using mount fallback with limited details.",),
             )
-        )
+        ))
     return drives

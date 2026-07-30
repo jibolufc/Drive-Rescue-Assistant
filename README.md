@@ -2,7 +2,7 @@
 
 Drive Rescue Assistant is a local-first, cross-platform external drive rescue tool. It helps inspect removable drives, explain likely read/write problems, and extract readable files into a normal folder without modifying the source drive.
 
-The current v0.4 beta is intentionally conservative:
+The current v0.5 beta is intentionally conservative:
 
 - Scan mounted drives.
 - Inspect one drive or mount path.
@@ -16,7 +16,7 @@ The current v0.4 beta is intentionally conservative:
 - Continue past individual unreadable files and report them clearly.
 - Avoid delete, format, repair, repartition, force-mount, or permission-bypass operations.
 
-Development toward v0.5 has started with optional SHA-256 verification for
+Reliable Rescue in v0.5 adds optional SHA-256 verification for
 folder copies. Verified file digests are written only to the local extraction
 report. Folder output also records an atomic local recovery manifest so matching
 completed files can be resumed after interruption. ZIP verification and resume
@@ -82,7 +82,7 @@ The Mac app also includes a "Move From This Mac" workflow for copying a user-sel
 
 Use `DriveRescueAssistant.xcodeproj` for signing, Archive, asset catalog work, and future App Store preparation.
 
-Packaged v0.4 Mac builds include a universal self-contained extraction engine,
+Packaged v0.5 Mac builds include a universal self-contained extraction engine,
 so testers do not need to install Python separately.
 
 For a Developer ID-signed direct-download package and Apple's notarization

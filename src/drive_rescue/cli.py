@@ -100,6 +100,7 @@ def command_scan(args: argparse.Namespace) -> int:
         print(f"   Mount: {drive.mount_path or 'not mounted'}")
         print(f"   Device: {drive.device_id or 'unknown'}")
         print(f"   Format: {drive.filesystem or 'unknown'}")
+        print(f"   Partition scheme: {drive.partition_scheme or 'unknown'}")
         print(f"   Writable: {_yes_no_unknown(drive.is_writable)}")
         print(f"   Time Machine: {'yes' if drive.is_time_machine else 'no'}")
     return 0
@@ -116,6 +117,7 @@ def command_inspect(args: argparse.Namespace) -> int:
     print(f"Mount: {drive.mount_path or 'not mounted'}")
     print(f"Device: {drive.device_id or 'unknown'}")
     print(f"Format: {drive.filesystem or 'unknown'}")
+    print(f"Partition scheme: {drive.partition_scheme or 'unknown'}")
     print(f"Size: {_format_bytes(drive.size_bytes)}")
     print(f"Free: {_format_bytes(drive.free_bytes)}")
     print(f"Writable: {_yes_no_unknown(drive.is_writable)}")

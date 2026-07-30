@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 from drive_rescue.core.models import DriveInfo
-from drive_rescue.core.safety import looks_like_time_machine
+from drive_rescue.core.safety import looks_like_time_machine, with_guidance
 from .base import inspect_path
 
 
@@ -32,7 +32,7 @@ def scan_drives() -> list[DriveInfo]:
             continue
         path = Path(f"{letter}:\\")
         drive_type = item.get("DriveType")
-        drives.append(
+        drives.append(with_guidance(
             DriveInfo(
                 name=item.get("FileSystemLabel") or f"{letter}:",
                 mount_path=path,
@@ -45,7 +45,7 @@ def scan_drives() -> list[DriveInfo]:
                 is_writable=None,
                 is_time_machine=looks_like_time_machine(path),
             )
-        )
+        ))
     return drives
 
 
@@ -54,4 +54,3 @@ def inspect_drive(target: str) -> DriveInfo:
     if path.exists():
         return inspect_path(path)
     raise FileNotFoundError(f"Drive or mount path not found: {target}")
-

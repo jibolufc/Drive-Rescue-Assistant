@@ -226,7 +226,10 @@ class DriveRescueDesktop(tk.Tk):
             self.status_var.set("This drive is visible but not mounted. Mount it in the operating system first.")
             return
         self.source_var.set(str(drive.mount_path))
-        self.status_var.set(f"Source selected: {drive.name}. Preview before extracting.")
+        guidance = " ".join(drive.guidance[:2])
+        self.status_var.set(
+            guidance or f"Source selected: {drive.name}. Preview before extracting."
+        )
         self._clear_preview()
 
     def choose_source(self) -> None:

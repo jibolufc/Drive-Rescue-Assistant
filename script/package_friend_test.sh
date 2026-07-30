@@ -23,8 +23,10 @@ xcodebuild \
   -project "$ROOT_DIR/DriveRescueAssistant.xcodeproj" \
   -scheme "$APP_NAME" \
   -configuration Release \
-  -destination "platform=macOS,arch=arm64" \
+  -destination "generic/platform=macOS" \
   -derivedDataPath "$DERIVED_DATA" \
+  ARCHS="arm64 x86_64" \
+  ONLY_ACTIVE_ARCH=NO \
   CODE_SIGNING_ALLOWED=NO \
   build
 
@@ -32,6 +34,7 @@ ditto "$BUILT_APP" "$PACKAGED_APP"
 mkdir -p "$PACKAGED_APP/Contents/Resources"
 ditto "$ENGINE_PATH" "$PACKAGED_APP/Contents/Resources/DriveRescueEngine"
 ditto "$ROOT_DIR/docs/FRIEND_TEST_GUIDE.md" "$STAGING_DIR/FRIEND_TEST_GUIDE.md"
+ditto "$ROOT_DIR/docs/V0.5_TEST_CHECKLIST.md" "$STAGING_DIR/V0.5_TEST_CHECKLIST.md"
 
 # Sign only after every bundled helper resource is in place. This prevents
 # Gatekeeper from treating the downloaded app as a damaged, modified bundle.
@@ -46,7 +49,7 @@ ditto "$ROOT_DIR/docs/FRIEND_TEST_GUIDE.md" "$STAGING_DIR/FRIEND_TEST_GUIDE.md"
 cat > "$STAGING_DIR/README.txt" <<'EOF'
 Drive Rescue Assistant - Friend Test Build
 
-Open FRIEND_TEST_GUIDE.md first.
+Open FRIEND_TEST_GUIDE.md first, then use V0.5_TEST_CHECKLIST.md.
 
 If macOS blocks the app because it is not yet notarized:
 right-click DriveRescueAssistant.app, choose Open, then confirm.

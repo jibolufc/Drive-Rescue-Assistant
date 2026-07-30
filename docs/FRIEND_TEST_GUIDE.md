@@ -25,7 +25,7 @@ It is designed to be careful:
 
 If macOS says the app is damaged, delete that copy and download the latest package again. Do not move it to the Bin until you have confirmed you downloaded the latest replacement build.
 
-The v0.4 Mac package includes its extraction engine and does not require Python
+The v0.5 Mac package includes its extraction engine and does not require Python
 to be installed separately.
 
 ## How To Open On Windows

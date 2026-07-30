@@ -5,6 +5,7 @@ struct Drive: Identifiable, Hashable, Decodable {
     let mountPath: String?
     let deviceID: String?
     let filesystem: String?
+    let partitionScheme: String?
     let sizeBytes: Int64?
     let freeBytes: Int64?
     let isExternal: Bool?
@@ -13,6 +14,7 @@ struct Drive: Identifiable, Hashable, Decodable {
     let isTimeMachine: Bool
     let isEncrypted: Bool?
     let warnings: [String]
+    let guidance: [String]
 
     var id: String {
         deviceID ?? mountPath ?? name
@@ -23,6 +25,7 @@ struct Drive: Identifiable, Hashable, Decodable {
         case mountPath = "mount_path"
         case deviceID = "device_id"
         case filesystem
+        case partitionScheme = "partition_scheme"
         case sizeBytes = "size_bytes"
         case freeBytes = "free_bytes"
         case isExternal = "is_external"
@@ -31,5 +34,6 @@ struct Drive: Identifiable, Hashable, Decodable {
         case isTimeMachine = "is_time_machine"
         case isEncrypted = "is_encrypted"
         case warnings
+        case guidance
     }
 }
