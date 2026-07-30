@@ -86,8 +86,13 @@ struct ExtractionStatusView: View {
                             .accessibilityValue("\(Int(fraction * 100)) percent")
                     } else {
                         ProgressView()
-                            .controlSize(.small)
-                            .accessibilityLabel("Preparing extraction")
+                            .progressViewStyle(.linear)
+                            .frame(width: 160)
+                            .accessibilityLabel(
+                                store.extractionMode == .previewing
+                                    ? "Preview scan in progress"
+                                    : "Preparing extraction"
+                            )
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(statusText)
@@ -215,6 +220,10 @@ struct ExtractionStatusView: View {
     private var statusText: String {
         switch store.extractionMode {
         case .previewing:
+            if store.extractionProgress.phase == "scanning" {
+                let checked = store.extractionProgress.filesCompleted.formatted()
+                return "Scanning source • \(checked) file\(store.extractionProgress.filesCompleted == 1 ? "" : "s") checked."
+            }
             return "Previewing files before extraction."
         case .extracting:
             return "Copying selected files."

@@ -543,6 +543,15 @@ class DriveRescueDesktop(tk.Tk):
             messagebox.showerror("Drive Rescue Assistant", str(payload))
 
     def _show_progress(self, progress: ExtractionProgress) -> None:
+        if progress.phase == "scanning":
+            self.status_var.set(
+                f"Scanning source: {progress.files_completed:,} file"
+                f"{'s' if progress.files_completed != 1 else ''} checked."
+            )
+            self.progress.configure(mode="indeterminate")
+            self.progress.start(12)
+            self.progress_fraction = 0.0
+            return
         if progress.phase == "planned":
             self.status_var.set(
                 f"Ready to copy {progress.files_total} file"

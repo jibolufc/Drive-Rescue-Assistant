@@ -4,6 +4,7 @@ import hashlib
 import os
 import platform
 import shutil
+import time
 import zipfile
 from pathlib import Path
 
@@ -114,6 +115,7 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
         raise ValueError("Resume is currently available for folder extraction only.")
 
     source_device = source.stat().st_dev
+    _emit_progress(options, report, "scanning", None, 0, 0)
     plan = _build_plan(source, options, report)
     _raise_if_drive_changed(source, source_device, report, source=True)
     recovery_manifest = (
@@ -242,6 +244,7 @@ def _build_plan(
     report: ExtractionReport,
 ) -> list[tuple[Path, Path, int]]:
     plan: list[tuple[Path, Path, int]] = []
+    last_progress_at = time.monotonic()
     for root, dirs, files in os_walk_safe(source, report):
         _raise_if_cancelled(options, report)
         root_path = Path(root)
@@ -252,22 +255,32 @@ def _build_plan(
         for file_name in files:
             _raise_if_cancelled(options, report)
             src_file = root_path / file_name
+            rel_path = src_file.relative_to(source)
             report.files_seen += 1
             try:
-                rel_path = src_file.relative_to(source)
                 if not _matches_scope(src_file, options.scope):
                     report.files_filtered += 1
-                    continue
-                if options.selected_paths is not None and rel_path not in options.selected_paths:
+                elif options.selected_paths is not None and rel_path not in options.selected_paths:
                     report.files_filtered += 1
-                    continue
-                size = src_file.stat().st_size
-                report.files_matched += 1
-                report.bytes_planned += size
-                plan.append((src_file, rel_path, size))
+                else:
+                    size = src_file.stat().st_size
+                    report.files_matched += 1
+                    report.bytes_planned += size
+                    plan.append((src_file, rel_path, size))
             except OSError as exc:
                 report.files_failed += 1
                 report.failures.append(f"{src_file}: {exc}")
+            now = time.monotonic()
+            if report.files_seen == 1 or now - last_progress_at >= 0.5:
+                _emit_progress(
+                    options,
+                    report,
+                    "scanning",
+                    rel_path,
+                    report.files_seen,
+                    report.bytes_planned,
+                )
+                last_progress_at = now
     return plan
 
 
@@ -566,9 +579,9 @@ def _emit_progress(
             phase=phase,
             current_path=current_path,
             files_completed=files_completed,
-            files_total=report.files_matched,
+            files_total=0 if phase == "scanning" else report.files_matched,
             bytes_completed=bytes_completed,
-            bytes_total=report.bytes_planned,
+            bytes_total=0 if phase == "scanning" else report.bytes_planned,
             current_size=current_size,
             message=message,
             item_status=item_status,

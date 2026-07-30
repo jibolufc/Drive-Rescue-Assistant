@@ -302,11 +302,37 @@ class ExtractorTests(unittest.TestCase):
             )
 
             self.assertEqual(report.status, "complete")
-            self.assertEqual(events[0].phase, "planned")
-            self.assertEqual(events[0].files_total, 2)
+            self.assertEqual(events[0].phase, "scanning")
+            self.assertEqual(events[0].files_total, 0)
+            planned = next(event for event in events if event.phase == "planned")
+            self.assertEqual(planned.files_total, 2)
             self.assertEqual(events[-1].phase, "complete")
             self.assertEqual(events[-1].files_completed, 2)
             self.assertEqual(events[-1].bytes_completed, 6)
+
+    def test_scan_progress_reports_checked_files_before_total_is_known(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "source"
+            destination = tmp_path / "destination"
+            source.mkdir()
+            (source / "one.txt").write_text("one", encoding="utf-8")
+            events = []
+
+            extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=destination,
+                    dry_run=True,
+                    progress_callback=events.append,
+                )
+            )
+
+            scanning = [event for event in events if event.phase == "scanning"]
+            self.assertGreaterEqual(len(scanning), 2)
+            self.assertEqual(scanning[0].files_completed, 0)
+            self.assertEqual(scanning[-1].files_completed, 1)
+            self.assertEqual(scanning[-1].files_total, 0)
 
     def test_dry_run_progress_lists_preview_items(self):
         with TemporaryDirectory() as tmp:
