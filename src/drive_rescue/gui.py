@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import queue
+import platform
 import sys
 import threading
 import tkinter as tk
@@ -52,6 +53,7 @@ class DriveRescueDesktop(tk.Tk):
         self.cancel_event = threading.Event()
         self.extraction_started_at: float | None = None
         self.last_report_path: Path | None = None
+        self.last_diagnostic_path: Path | None = None
 
         self.source_var = tk.StringVar()
         self.destination_var = tk.StringVar()
@@ -206,6 +208,13 @@ class DriveRescueDesktop(tk.Tk):
         ttk.Label(status, textvariable=self.timing_var, style="Muted.TLabel").grid(row=1, column=0, sticky="w", pady=(4, 0))
         self.open_report_button = ttk.Button(status, text="Open Report", command=self.open_report, state="disabled")
         self.open_report_button.grid(row=1, column=1, padx=(12, 0), pady=(4, 0))
+        self.open_diagnostic_button = ttk.Button(
+            status,
+            text="Open Safe Diagnostic",
+            command=self.open_diagnostic,
+            state="disabled",
+        )
+        self.open_diagnostic_button.grid(row=2, column=1, padx=(12, 0), pady=(4, 0))
 
     def refresh_drives(self) -> None:
         self.status_var.set("Scanning connected drives...")
@@ -293,7 +302,9 @@ class DriveRescueDesktop(tk.Tk):
         self.cancel_event.clear()
         self.extraction_started_at = time.monotonic()
         self.last_report_path = None
+        self.last_diagnostic_path = None
         self.open_report_button.configure(state="disabled")
+        self.open_diagnostic_button.configure(state="disabled")
         options = ExtractionOptions(
             source=source,
             destination=destination,
@@ -344,6 +355,11 @@ class DriveRescueDesktop(tk.Tk):
         if self.last_report_path is None:
             return
         webbrowser.open(self.last_report_path.resolve().as_uri())
+
+    def open_diagnostic(self) -> None:
+        if self.last_diagnostic_path is None:
+            return
+        webbrowser.open(self.last_diagnostic_path.resolve().as_uri())
 
     def select_all(self) -> None:
         items = self.preview_tree.get_children()
@@ -478,8 +494,11 @@ class DriveRescueDesktop(tk.Tk):
             outcome, report = payload  # type: ignore[misc]
             self.extraction_started_at = None
             self.last_report_path = report.report_path
+            self.last_diagnostic_path = report.diagnostic_path
             if self.last_report_path is not None:
                 self.open_report_button.configure(state="normal")
+            if self.last_diagnostic_path is not None:
+                self.open_diagnostic_button.configure(state="normal")
             if outcome == "cancelled":
                 self.status_var.set(
                     f"Cancelled safely. {report.files_copied} completed file"
@@ -526,9 +545,15 @@ class DriveRescueDesktop(tk.Tk):
                     conflicts += f" {report.files_renamed} renamed."
                 if report.files_replaced:
                     conflicts += f" {report.files_replaced} replaced."
+                protected = (
+                    f" {report.files_protected} protected item"
+                    f"{'s were' if report.files_protected != 1 else ' was'} skipped."
+                    if report.files_protected
+                    else ""
+                )
                 self.status_var.set(
                     f"Finished: {report.files_copied} files copied, "
-                    f"{format_bytes(report.bytes_copied)} written.{verified}{resumed}{conflicts}"
+                    f"{format_bytes(report.bytes_copied)} written.{verified}{resumed}{conflicts}{protected}"
                 )
                 if report.warnings:
                     messagebox.showwarning(
@@ -539,6 +564,13 @@ class DriveRescueDesktop(tk.Tk):
                     messagebox.showinfo("Extraction complete", self.status_var.get())
         else:
             self.extraction_started_at = None
+            if isinstance(payload, PermissionError) and platform.system() == "Darwin":
+                self.status_var.set(
+                    "macOS blocked this source. Give this copy of Drive Rescue Assistant Full Disk Access, "
+                    "then reopen the app. Replacing a beta build can reset this permission."
+                )
+                messagebox.showerror("Full Disk Access needed", self.status_var.get())
+                return
             self.status_var.set(f"Could not complete the operation: {payload}")
             messagebox.showerror("Drive Rescue Assistant", str(payload))
 

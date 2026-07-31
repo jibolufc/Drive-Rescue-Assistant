@@ -38,6 +38,8 @@ SCOPE_EXTENSIONS = {
     "archives": {".7z", ".bz2", ".dmg", ".gz", ".iso", ".rar", ".tar", ".tgz", ".xz", ".zip"},
 }
 
+FAILURE_DETAIL_LIMIT = 100
+
 
 class ExtractionCancelled(Exception):
     def __init__(self, report: ExtractionReport):
@@ -101,6 +103,7 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
         raise FileNotFoundError(f"Source does not exist: {source}")
     if not source.is_dir():
         raise NotADirectoryError(f"Source must be a directory: {source}")
+    _preflight_source_access(source)
     if destination == source or source in destination.parents:
         raise ValueError("Destination must be outside the source folder.")
 
@@ -214,6 +217,8 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
         report.status = (
             "complete_with_errors"
             if report.files_failed or report.files_verification_failed
+            else "complete_with_protected_items"
+            if report.files_protected
             else "complete"
         )
         _emit_progress(
@@ -221,7 +226,7 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
             report,
             "complete",
             None,
-            report.files_copied + report.files_skipped + report.files_failed,
+            report.files_copied + report.files_skipped + report.files_failed + report.files_protected,
             report.bytes_copied,
         )
     except ExtractionCancelled:
@@ -232,7 +237,7 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
     finally:
         if archive is not None:
             archive.close()
-        if report.status != "complete" and report.status != "complete_with_errors" and temporary_archive is not None:
+        if report.status not in {"complete", "complete_with_errors", "complete_with_protected_items"} and temporary_archive is not None:
             temporary_archive.unlink(missing_ok=True)
 
     return report
@@ -268,8 +273,7 @@ def _build_plan(
                     report.bytes_planned += size
                     plan.append((src_file, rel_path, size))
             except OSError as exc:
-                report.files_failed += 1
-                report.failures.append(f"{src_file}: {exc}")
+                _record_os_error(report, src_file, exc)
             now = time.monotonic()
             if report.files_seen == 1 or now - last_progress_at >= 0.5:
                 _emit_progress(
@@ -370,8 +374,7 @@ def _copy_plan(
         except OSError as exc:
             _raise_if_drive_changed(report.source, source_device, report, source=True)
             _raise_if_drive_changed(destination, destination_device, report, source=False)
-            report.files_failed += 1
-            report.failures.append(f"{src_file}: {exc}")
+            _record_os_error(report, src_file, exc)
         files_completed += 1
         _emit_progress(options, report, "copying", rel_path, files_completed, report.bytes_copied)
 
@@ -399,7 +402,8 @@ def _can_resume_file(
             digest = _sha256_file(destination, options, report)
             if digest != entry.sha256:
                 report.files_verification_failed += 1
-                report.failures.append(
+                _append_failure_detail(
+                    report,
                     f"{relative_path}: existing recovered file failed SHA-256 verification."
                 )
                 return False
@@ -591,10 +595,45 @@ def _emit_progress(
 
 def os_walk_safe(source: Path, report: ExtractionReport):
     def on_error(exc: OSError) -> None:
-        report.files_failed += 1
-        report.failures.append(str(exc))
+        path = Path(exc.filename) if exc.filename else source
+        _record_os_error(report, path, exc)
 
     yield from os.walk(source, onerror=on_error)
+
+
+def _preflight_source_access(source: Path) -> None:
+    with os.scandir(source) as entries:
+        next(entries, None)
+
+
+def _record_os_error(report: ExtractionReport, path: Path, exc: OSError) -> None:
+    if isinstance(exc, PermissionError):
+        report.files_protected += 1
+        category = _protected_category(path)
+        report.protected_categories[category] = report.protected_categories.get(category, 0) + 1
+        return
+    report.files_failed += 1
+    _append_failure_detail(report, f"{path}: {exc}")
+
+
+def _append_failure_detail(report: ExtractionReport, detail: str) -> None:
+    if len(report.failures) < FAILURE_DETAIL_LIMIT:
+        report.failures.append(detail)
+    else:
+        report.failure_details_omitted += 1
+
+
+def _protected_category(path: Path) -> str:
+    text = path.as_posix()
+    if "/.Spotlight-V100" in text:
+        return "Spotlight metadata"
+    if "/.DocumentRevisions-V100" in text:
+        return "Document revision metadata"
+    if "/Backups.backupdb/" in text and "/." in text:
+        return "Time Machine metadata"
+    if "/Library/" in text or "/private/" in text:
+        return "Protected system data"
+    return "Other protected locations"
 
 
 def _matches_scope(path: Path, scope: str) -> bool:

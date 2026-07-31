@@ -174,7 +174,7 @@ struct DriveRescueCLI {
                 "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
                 "PYTHONUNBUFFERED": "1"
             ],
-            acceptedExitCodes: [0, 2, 5, 6, 130]
+            acceptedExitCodes: [0, 2, 4, 5, 6, 130]
         )
     }
 
@@ -234,6 +234,9 @@ struct DriveRescueCLIEvent: Decodable {
     let filesCopied: Int?
     let filesSkipped: Int?
     let filesFailed: Int?
+    let filesProtected: Int?
+    let failureDetailsOmitted: Int?
+    let protectedCategories: [String: Int]?
     let filesVerified: Int?
     let filesVerificationFailed: Int?
     let filesResumed: Int?
@@ -245,6 +248,7 @@ struct DriveRescueCLIEvent: Decodable {
     let bytesCopied: Int64?
     let archivePath: String?
     let reportPath: String?
+    let diagnosticPath: String?
     let manifestPath: String?
     let code: String?
     let message: String?
@@ -271,6 +275,9 @@ struct DriveRescueCLIEvent: Decodable {
         case filesCopied = "files_copied"
         case filesSkipped = "files_skipped"
         case filesFailed = "files_failed"
+        case filesProtected = "files_protected"
+        case failureDetailsOmitted = "failure_details_omitted"
+        case protectedCategories = "protected_categories"
         case filesVerified = "files_verified"
         case filesVerificationFailed = "files_verification_failed"
         case filesResumed = "files_resumed"
@@ -282,6 +289,7 @@ struct DriveRescueCLIEvent: Decodable {
         case bytesCopied = "bytes_copied"
         case archivePath = "archive_path"
         case reportPath = "report_path"
+        case diagnosticPath = "diagnostic_path"
         case manifestPath = "manifest_path"
         case requiredBytes = "required_bytes"
         case availableBytes = "available_bytes"

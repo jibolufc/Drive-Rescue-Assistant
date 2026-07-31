@@ -27,6 +27,7 @@ final class DriveStore {
     var isCancellingExtraction = false
     var destinationFreeBytes: Int64?
     var extractionErrorMessage: String?
+    var extractionErrorCode: String?
 
     private let cli: DriveRescueCLI
     private var extractionRunner: DriveRescueCLI.ProcessRunner?
@@ -202,6 +203,42 @@ final class DriveStore {
     }
 
     @MainActor
+    func exportDiagnostic() {
+        guard let diagnosticPath = extractionSummary.diagnosticPath else {
+            activityLog = "No safe diagnostic is available yet."
+            return
+        }
+
+        let sourceURL = URL(fileURLWithPath: diagnosticPath)
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = sourceURL.lastPathComponent
+        panel.canCreateDirectories = true
+        panel.message = "Save a privacy-safe diagnostic for support."
+
+        guard panel.runModal() == .OK, let destinationURL = panel.url else { return }
+        do {
+            let diagnosticData = try Data(contentsOf: sourceURL)
+            try diagnosticData.write(to: destinationURL, options: .atomic)
+            activityLog = "Safe diagnostic exported to \(destinationURL.path)."
+        } catch {
+            activityLog = "The safe diagnostic could not be exported: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    func openFullDiskAccessSettings() {
+        let settingsURL = URL(
+            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+        )
+        if let settingsURL, NSWorkspace.shared.open(settingsURL) {
+            activityLog = "Opened Full Disk Access. Add or enable Drive Rescue Assistant, then reopen it."
+        } else {
+            NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/System Settings.app"))
+            activityLog = "Opened System Settings. Go to Privacy & Security, then Full Disk Access."
+        }
+    }
+
+    @MainActor
     func tryReadOnlyMount() async {
         guard let deviceID = selectedDrive?.deviceID else {
             activityLog = "Select a drive with a device identifier first."
@@ -330,6 +367,7 @@ final class DriveStore {
         )
         extractionProgress = ExtractionProgressState(phase: dryRun ? "planning" : "preparing")
         extractionErrorMessage = nil
+        extractionErrorCode = nil
         if dryRun {
             clearPreview()
         }
@@ -379,11 +417,20 @@ final class DriveStore {
                 resume: resumeExtractions,
                 dryRun: dryRun
             )
+            if let errorEvent = Self.parseCLIError(from: output) {
+                extractionErrorCode = errorEvent.code
+                extractionErrorMessage = errorEvent.message
+            }
             if dryRun {
                 previewFiles = Self.parsePreviewFiles(from: output)
                 selectRecommendedPreviewFiles()
             }
-            if isCancellingExtraction || extractionSummary.status == "cancelled" {
+            if extractionErrorCode == "full_disk_access_required" ||
+                extractionErrorCode == "permission_denied" ||
+                extractionErrorCode == "source_unavailable" {
+                extractionMode = .failed
+                activityLog = extractionErrorMessage ?? "The source could not be opened."
+            } else if isCancellingExtraction || extractionSummary.status == "cancelled" {
                 extractionMode = .cancelled
                 activityLog = Self.buildCancellationMessage(summary: extractionSummary, elapsed: extractionElapsedSeconds)
                 isCancellingExtraction = false
@@ -411,7 +458,7 @@ final class DriveStore {
                 isCancellingExtraction = false
             } else {
                 extractionMode = .failed
-                activityLog = error.localizedDescription
+                activityLog = extractionErrorMessage ?? error.localizedDescription
             }
         }
     }
@@ -469,6 +516,7 @@ final class DriveStore {
             applySummaryEvent(event)
         case "error":
             extractionErrorMessage = event.message
+            extractionErrorCode = event.code
             if event.code == "source_disconnected" || event.code == "destination_disconnected" {
                 extractionSummary.interruptionReason = event.code
             }
@@ -495,6 +543,11 @@ final class DriveStore {
         extractionSummary.filesCopied = event.filesCopied ?? extractionSummary.filesCopied
         extractionSummary.filesSkipped = event.filesSkipped ?? extractionSummary.filesSkipped
         extractionSummary.filesFailed = event.filesFailed ?? extractionSummary.filesFailed
+        extractionSummary.filesProtected = event.filesProtected ?? extractionSummary.filesProtected
+        extractionSummary.failureDetailsOmitted =
+            event.failureDetailsOmitted ?? extractionSummary.failureDetailsOmitted
+        extractionSummary.protectedCategories =
+            event.protectedCategories ?? extractionSummary.protectedCategories
         extractionSummary.filesVerified = event.filesVerified ?? extractionSummary.filesVerified
         extractionSummary.filesVerificationFailed =
             event.filesVerificationFailed ?? extractionSummary.filesVerificationFailed
@@ -509,6 +562,7 @@ final class DriveStore {
         extractionSummary.bytesCopied = event.bytesCopied ?? extractionSummary.bytesCopied
         extractionSummary.archivePath = event.archivePath
         extractionSummary.reportPath = event.reportPath
+        extractionSummary.diagnosticPath = event.diagnosticPath
         extractionSummary.manifestPath = event.manifestPath
     }
 
@@ -535,6 +589,22 @@ final class DriveStore {
             )
         }
         return files
+    }
+
+    private static func parseCLIError(from output: String) -> DriveRescueCLIEvent? {
+        for rawLine in output.split(separator: "\n") {
+            let line = String(rawLine).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard line.hasPrefix("DRA_EVENT "),
+                  let event = try? JSONDecoder().decode(
+                      DriveRescueCLIEvent.self,
+                      from: Data(line.dropFirst("DRA_EVENT ".count).utf8)
+                  ),
+                  event.event == "error" else {
+                continue
+            }
+            return event
+        }
+        return nil
     }
 
     private static func parseExtractionSummary(
@@ -570,6 +640,10 @@ final class DriveStore {
                 summary.filesCopied = event.filesCopied ?? summary.filesCopied
                 summary.filesSkipped = event.filesSkipped ?? summary.filesSkipped
                 summary.filesFailed = event.filesFailed ?? summary.filesFailed
+                summary.filesProtected = event.filesProtected ?? summary.filesProtected
+                summary.failureDetailsOmitted =
+                    event.failureDetailsOmitted ?? summary.failureDetailsOmitted
+                summary.protectedCategories = event.protectedCategories ?? summary.protectedCategories
                 summary.filesVerified = event.filesVerified ?? summary.filesVerified
                 summary.filesVerificationFailed =
                     event.filesVerificationFailed ?? summary.filesVerificationFailed
@@ -584,6 +658,7 @@ final class DriveStore {
                 summary.bytesCopied = event.bytesCopied ?? summary.bytesCopied
                 summary.archivePath = event.archivePath
                 summary.reportPath = event.reportPath
+                summary.diagnosticPath = event.diagnosticPath
                 summary.manifestPath = event.manifestPath
             } else if line.hasPrefix("Files seen:") {
                 summary.filesSeen = valueAfterColon(line)
@@ -599,6 +674,8 @@ final class DriveStore {
                 summary.filesSkipped = valueAfterColon(line)
             } else if line.hasPrefix("Files failed:") {
                 summary.filesFailed = valueAfterColon(line)
+            } else if line.hasPrefix("Protected items:") {
+                summary.filesProtected = valueAfterColon(line)
             } else if line.hasPrefix("Files verified:") {
                 summary.filesVerified = valueAfterColon(line)
             } else if line.hasPrefix("Verification failures:") {
@@ -621,6 +698,8 @@ final class DriveStore {
                 summary.archivePath = stringAfterColon(line)
             } else if line.hasPrefix("Report:") {
                 summary.reportPath = stringAfterColon(line)
+            } else if line.hasPrefix("Safe diagnostic:") {
+                summary.diagnosticPath = stringAfterColon(line)
             } else if line.hasPrefix("Manifest:") {
                 summary.manifestPath = stringAfterColon(line)
             }
@@ -638,6 +717,9 @@ final class DriveStore {
         }
         if let verificationSummary = summary.verificationSummary {
             lines.append(verificationSummary)
+        }
+        if let protectedSummary = summary.protectedSummary {
+            lines.append(protectedSummary)
         }
         if summary.filesResumed > 0 {
             lines.append("\(summary.filesResumed) completed file\(summary.filesResumed == 1 ? "" : "s") resumed from the local manifest.")

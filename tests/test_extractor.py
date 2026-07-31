@@ -11,6 +11,8 @@ from drive_rescue.core.extractor import (
     ExtractionCancelled,
     InsufficientSpaceError,
     SourceDisconnectedError,
+    _append_failure_detail,
+    _record_os_error,
     extract_files,
     preview_items,
     preview_paths,
@@ -21,6 +23,90 @@ from drive_rescue.core.reporter import write_report
 
 
 class ExtractorTests(unittest.TestCase):
+    def test_source_permission_preflight_stops_before_scan(self):
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source"
+            destination = Path(tmp) / "destination"
+            source.mkdir()
+
+            with patch(
+                "drive_rescue.core.extractor.os.scandir",
+                side_effect=PermissionError(1, "Operation not permitted", str(source)),
+            ):
+                with self.assertRaises(PermissionError):
+                    extract_files(
+                        ExtractionOptions(
+                            source=source,
+                            destination=destination,
+                            dry_run=True,
+                        )
+                    )
+
+            self.assertFalse(destination.exists())
+
+    def test_permission_errors_are_counted_as_protected_not_unreadable(self):
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source"
+            source.mkdir()
+            report = extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=Path(tmp) / "destination",
+                    dry_run=True,
+                )
+            )
+
+            protected_path = source / ".Spotlight-V100" / "Store-V2"
+            _record_os_error(
+                report,
+                protected_path,
+                PermissionError(13, "Permission denied", str(protected_path)),
+            )
+
+            self.assertEqual(report.files_protected, 1)
+            self.assertEqual(report.files_failed, 0)
+            self.assertEqual(report.protected_categories, {"Spotlight metadata": 1})
+
+    def test_failure_details_are_bounded(self):
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source"
+            source.mkdir()
+            report = extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=Path(tmp) / "destination",
+                    dry_run=True,
+                )
+            )
+
+            for index in range(105):
+                _append_failure_detail(report, f"failure {index}")
+
+            self.assertEqual(len(report.failures), 100)
+            self.assertEqual(report.failure_details_omitted, 5)
+
+    def test_safe_diagnostic_excludes_private_paths_and_hashes(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            source = tmp_path / "private-source-name"
+            destination = tmp_path / "destination"
+            source.mkdir()
+            (source / "private-film-name.mov").write_bytes(b"film")
+            report = extract_files(
+                ExtractionOptions(source=source, destination=destination, verify_copies=True)
+            )
+            report_path = write_report(report, destination / "Drive Rescue Reports")
+
+            self.assertTrue(report_path.is_file())
+            self.assertIsNotNone(report.diagnostic_path)
+            diagnostic_text = report.diagnostic_path.read_text(encoding="utf-8")
+            diagnostic = json.loads(diagnostic_text)
+            self.assertEqual(diagnostic["schema"], "drive-rescue-diagnostic-v1")
+            self.assertEqual(diagnostic["counts"]["files_verified"], 1)
+            self.assertNotIn(str(source), diagnostic_text)
+            self.assertNotIn("private-film-name.mov", diagnostic_text)
+            self.assertNotIn("sha256", diagnostic_text.lower())
+
     def test_preview_marks_matching_manifest_copy_as_already_recovered(self):
         with TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import platform
 import signal
 import sys
 from dataclasses import asdict
@@ -217,10 +218,18 @@ def command_extract(args: argparse.Namespace) -> int:
         print(str(exc), file=sys.stderr)
         return 3
     except (OSError, ValueError) as exc:
-        code = "permission_denied" if isinstance(exc, PermissionError) else "source_unavailable"
+        if isinstance(exc, PermissionError) and platform.system() == "Darwin":
+            code = "full_disk_access_required"
+            message = (
+                "macOS blocked access to this source. Give this copy of Drive Rescue Assistant "
+                "Full Disk Access, then reopen the app. Replacing a beta build can reset this permission."
+            )
+        else:
+            code = "permission_denied" if isinstance(exc, PermissionError) else "source_unavailable"
+            message = str(exc)
         if args.events_json:
-            _emit_json_event({"event": "error", "code": code, "message": str(exc)})
-        print(str(exc), file=sys.stderr)
+            _emit_json_event({"event": "error", "code": code, "message": message})
+        print(message, file=sys.stderr)
         return 4
     finally:
         signal.signal(signal.SIGTERM, previous_sigterm)
@@ -244,6 +253,8 @@ def _print_report(report: ExtractionReport, report_path: Path | None) -> None:
     print(f"Files {verb}: {report.files_matched - report.files_skipped - report.files_failed if report.dry_run else report.files_copied}")
     print(f"Files skipped: {report.files_skipped}")
     print(f"Files failed: {report.files_failed}")
+    print(f"Protected items: {report.files_protected}")
+    print(f"Failure details omitted: {report.failure_details_omitted}")
     print(f"Files verified: {report.files_verified}")
     print(f"Verification failures: {report.files_verification_failed}")
     print(f"Files resumed: {report.files_resumed}")
@@ -262,6 +273,8 @@ def _print_report(report: ExtractionReport, report_path: Path | None) -> None:
         print(f"Warning: {warning}")
     if report_path:
         print(f"Report: {report_path}")
+    if report.diagnostic_path:
+        print(f"Safe diagnostic: {report.diagnostic_path}")
 
 
 def _json_progress_callback(progress: ExtractionProgress) -> None:
@@ -296,6 +309,9 @@ def _emit_json_summary(report: ExtractionReport, report_path: Path | None, enabl
             "files_copied": report.files_copied,
             "files_skipped": report.files_skipped,
             "files_failed": report.files_failed,
+            "files_protected": report.files_protected,
+            "failure_details_omitted": report.failure_details_omitted,
+            "protected_categories": report.protected_categories,
             "files_verified": report.files_verified,
             "files_verification_failed": report.files_verification_failed,
             "files_resumed": report.files_resumed,
@@ -308,6 +324,7 @@ def _emit_json_summary(report: ExtractionReport, report_path: Path | None, enabl
             "archive_path": str(report.archive_path) if report.archive_path else None,
             "manifest_path": str(report.manifest_path) if report.manifest_path else None,
             "report_path": str(report_path) if report_path else None,
+            "diagnostic_path": str(report.diagnostic_path) if report.diagnostic_path else None,
             "warnings": report.warnings,
         }
     )

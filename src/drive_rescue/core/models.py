@@ -84,6 +84,7 @@ class ExtractionReport:
     files_copied: int = 0
     files_skipped: int = 0
     files_failed: int = 0
+    files_protected: int = 0
     files_verified: int = 0
     files_verification_failed: int = 0
     files_resumed: int = 0
@@ -94,5 +95,8 @@ class ExtractionReport:
     bytes_planned: int = 0
     bytes_copied: int = 0
     failures: list[str] = field(default_factory=list)
+    failure_details_omitted: int = 0
+    protected_categories: dict[str, int] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     sha256_by_path: dict[str, str] = field(default_factory=dict)
+    diagnostic_path: Path | None = None

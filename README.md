@@ -14,6 +14,9 @@ The current v0.5 beta is intentionally conservative:
 - Check destination space before copying.
 - Cancel safely without presenting an incomplete ZIP as finished.
 - Continue past individual unreadable files and report them clearly.
+- Separate OS-protected locations from genuinely unreadable files.
+- Explain macOS Full Disk Access failures before creating an empty report.
+- Produce an explicitly exported safe diagnostic without paths, filenames, or hashes.
 - Avoid delete, format, repair, repartition, force-mount, or permission-bypass operations.
 
 Reliable Rescue in v0.5 adds optional SHA-256 verification for
@@ -28,6 +31,11 @@ enabled. FAT32 destinations block selected files larger than 4 GB and warn
 about ZIP or filename compatibility risks. Preview labels distinguish new
 files, existing destination paths, and manifest-backed copies already recovered;
 already-recovered files are deselected by default.
+
+v0.5.2 adds a source-access preflight, plain-language Full Disk Access guidance
+on macOS, separate protected-item totals, bounded failure details, and a
+privacy-safe support diagnostic alongside the full local report. The full
+report remains local and may contain filenames; the safe diagnostic does not.
 
 ## Supported Platforms
 

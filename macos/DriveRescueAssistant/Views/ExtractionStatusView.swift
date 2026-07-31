@@ -120,6 +120,14 @@ struct ExtractionStatusView: View {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
+                if store.extractionErrorCode == "full_disk_access_required" {
+                    Button {
+                        store.openFullDiskAccessSettings()
+                    } label: {
+                        Label("Open Full Disk Access", systemImage: "gearshape")
+                    }
+                    .help("Open macOS settings so this copy of the app can read the selected source")
+                }
             }
 
             if let warning = lowSpaceWarning {
@@ -135,6 +143,7 @@ struct ExtractionStatusView: View {
                     DetailRow("Copied", "\(store.extractionSummary.filesCopied)")
                     DetailRow("Skipped", "\(store.extractionSummary.filesSkipped)")
                     DetailRow("Failed", "\(store.extractionSummary.filesFailed)")
+                    DetailRow("Protected", "\(store.extractionSummary.filesProtected)")
                     if store.extractionSummary.verifyCopies {
                         DetailRow("Verified", "\(store.extractionSummary.filesVerified)")
                     }
@@ -163,6 +172,9 @@ struct ExtractionStatusView: View {
                     if let reportPath = store.extractionSummary.reportPath {
                         DetailRow("Report", reportPath)
                     }
+                    if let diagnosticPath = store.extractionSummary.diagnosticPath {
+                        DetailRow("Safe diagnostic", diagnosticPath)
+                    }
                     if let manifestPath = store.extractionSummary.manifestPath {
                         DetailRow("Manifest", manifestPath)
                     }
@@ -171,6 +183,12 @@ struct ExtractionStatusView: View {
                 if store.extractionSummary.filesFailed > 0 {
                     Label(store.extractionSummary.failureSummary, systemImage: "exclamationmark.circle")
                         .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let protectedSummary = store.extractionSummary.protectedSummary {
+                    Label(protectedSummary, systemImage: "lock.shield")
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -205,6 +223,14 @@ struct ExtractionStatusView: View {
                     }
                     .accessibilityElement(children: .contain)
                 }
+                if store.extractionSummary.diagnosticPath != nil {
+                    Button {
+                        store.exportDiagnostic()
+                    } label: {
+                        Label("Export Safe Diagnostic", systemImage: "hand.raised")
+                    }
+                    .help("Save support details without filenames, source paths, or file hashes")
+                }
             }
         }
     }
@@ -214,6 +240,7 @@ struct ExtractionStatusView: View {
         store.extractionSummary.filesMatched > 0 ||
         store.extractionSummary.filesCopied > 0 ||
         store.extractionSummary.filesFailed > 0 ||
+        store.extractionSummary.filesProtected > 0 ||
         store.extractionSummary.reportPath != nil
     }
 

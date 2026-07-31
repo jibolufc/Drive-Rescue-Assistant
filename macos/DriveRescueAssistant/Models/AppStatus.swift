@@ -26,6 +26,8 @@ struct ExtractionSummary: Equatable {
     var filesCopied: Int = 0
     var filesSkipped: Int = 0
     var filesFailed: Int = 0
+    var filesProtected: Int = 0
+    var failureDetailsOmitted: Int = 0
     var filesVerified: Int = 0
     var filesVerificationFailed: Int = 0
     var filesResumed: Int = 0
@@ -41,11 +43,13 @@ struct ExtractionSummary: Equatable {
     var dryRun: Bool = false
     var archivePath: String?
     var reportPath: String?
+    var diagnosticPath: String?
     var manifestPath: String?
     var destinationFilesystem: String?
     var interruptionReason: String?
     var failures: [String] = []
     var warnings: [String] = []
+    var protectedCategories: [String: Int] = [:]
 
     var fileCountSummary: String {
         if dryRun {
@@ -57,6 +61,11 @@ struct ExtractionSummary: Equatable {
     var failureSummary: String {
         guard filesFailed > 0 else { return "No file failures." }
         return "\(filesFailed) file\(filesFailed == 1 ? "" : "s") could not be read. Other readable files were kept."
+    }
+
+    var protectedSummary: String? {
+        guard filesProtected > 0 else { return nil }
+        return "macOS protected \(filesProtected) item\(filesProtected == 1 ? "" : "s"). Other readable files remained available."
     }
 
     var verificationSummary: String? {

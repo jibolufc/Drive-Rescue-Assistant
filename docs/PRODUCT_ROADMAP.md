@@ -1,6 +1,6 @@
 # Drive Rescue Assistant Product Roadmap
 
-Last reviewed: 29 July 2026
+Last reviewed: 31 July 2026
 
 ## Product Lines
 
@@ -14,9 +14,9 @@ Drive Rescue Assistant should grow through three clear capability levels instead
 
 The simple workflow remains the default even after advanced editions exist.
 
-## Current Position: v0.5.0 Development
+## Current Position: v0.5.2 Real-Drive Reliability
 
-Status: v0.5.0-beta is feature-complete for owner testing. Real-drive and
+Status: v0.5.2-beta is feature-complete for owner testing. Real-drive and
 clean-machine feedback remain required before the Reliable Rescue exit criteria
 are complete.
 
@@ -41,6 +41,10 @@ Implemented:
 - Self-contained universal Mac extraction engine.
 - Developer ID-signed direct Mac package accepted by Apple notarization with
   its ticket stapled.
+- Live preview scan progress for very large sources.
+- Source-access preflight with direct macOS Full Disk Access guidance.
+- Protected operating-system metadata reported separately from unreadable files.
+- Privacy-safe diagnostics with bounded error detail and no filenames or paths.
 
 Not yet public-release ready:
 
@@ -99,6 +103,8 @@ Goal: make long extractions dependable.
 - Build a synthetic-drive and damaged-file test corpus. Generated, private-data-
   free corpus coverage is complete for malformed media, unreadable files,
   conflicts, manifests, and verified copies.
+- Add real-drive permission preflight, protected-location categories, bounded
+  failure details, and privacy-safe diagnostics. Complete in v0.5.2.
 
 Exit criteria:
 
