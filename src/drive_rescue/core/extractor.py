@@ -118,6 +118,12 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
         raise ValueError("Resume is currently available for folder extraction only.")
 
     source_device = source.stat().st_dev
+    destination_device = _preflight_destination_access(destination)
+    if destination_device == source_device:
+        report.warnings.append(
+            "Source and destination are on the same storage device. "
+            "Another physical drive is safer for rescue and protects against device failure."
+        )
     _emit_progress(options, report, "scanning", None, 0, 0)
     plan = _build_plan(source, options, report)
     _raise_if_drive_changed(source, source_device, report, source=True)
@@ -722,3 +728,18 @@ def available_capacity(destination: Path) -> int | None:
         return shutil.disk_usage(candidate).free
     except OSError:
         return None
+
+
+def _preflight_destination_access(destination: Path) -> int:
+    candidate = destination
+    while not candidate.exists() and candidate != candidate.parent:
+        candidate = candidate.parent
+    if not candidate.exists():
+        raise FileNotFoundError(f"Destination parent does not exist: {destination}")
+    if not candidate.is_dir():
+        raise NotADirectoryError(f"Destination parent must be a directory: {candidate}")
+    if not os.access(candidate, os.W_OK):
+        raise PermissionError(
+            "The destination is read-only or not writable. Choose a writable folder or drive."
+        )
+    return candidate.stat().st_dev

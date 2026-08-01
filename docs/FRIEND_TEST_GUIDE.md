@@ -47,31 +47,26 @@ The Linux package is self-contained. It targets mainstream x86-64 distributions 
 
 ## What To Test
 
-### External Drive Rescue
+### Copy Readable Files
 
 1. Connect an external drive.
 2. Open the app.
-3. Choose `External Drive Rescue`.
-4. Select the drive.
+3. Select the drive in the sidebar. It should appear as the Source.
+4. To test a camera card or ordinary folder instead, click `Choose Drive or Folder`.
 5. Choose a destination folder.
 6. Choose `All`, `Documents`, `Photos`, `Videos`, `Audio`, or `Archives`.
 7. Optionally tick `Compress to ZIP`.
 8. Click `Preview`.
-9. If the preview looks right, click `Extract Files`.
+9. Select only the files you want, then click `Copy Files`.
 10. During a longer copy, confirm that the current file, progress, elapsed time,
     and estimated remaining time update.
 11. Try Cancel on test data only and confirm the app reports cancellation
     without leaving an incomplete ZIP.
 
-### Move From This Mac
-
-1. Choose `Move From This Mac`.
-2. Choose a source folder on the Mac.
-3. Choose a destination folder, ideally on an external drive.
-4. Choose the file type group.
-5. Optionally tick `Compress to ZIP`.
-6. Click `Preview`.
-7. If the preview looks right, click `Copy Files`.
+Confirm that the destination summary shows its format, free space, and whether
+it is writable. If source and destination are on the same physical storage
+device, the app should recommend another drive but still allow a deliberate
+copy.
 
 After a preview, compare the planned size with the free space on the
 destination. After copying, open the local report and confirm its totals match

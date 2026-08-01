@@ -5,25 +5,13 @@ struct SidebarView: View {
 
     var body: some View {
         List(selection: $store.selectedDriveID) {
-            Section("Workflow") {
-                Picker("Workflow", selection: $store.workflow) {
-                    ForEach(WorkflowMode.allCases) { workflow in
-                        Label(workflow.rawValue, systemImage: workflow.iconName)
-                            .tag(workflow)
-                    }
+            Section("Source") {
+                Button {
+                    store.chooseSourceFolder()
+                } label: {
+                    Label("Choose Drive or Folder", systemImage: "folder")
                 }
-                .labelsHidden()
-                .pickerStyle(.inline)
-                .onChange(of: store.workflow) { _, workflow in
-                    switch workflow {
-                    case .driveRescue:
-                        store.activityLog = store.drives.isEmpty
-                            ? "No external drives detected. Connect a drive, then refresh."
-                            : "Select a connected drive to begin."
-                    case .macTransfer:
-                        store.activityLog = "Choose a source folder and destination to begin."
-                    }
-                }
+                .buttonStyle(.plain)
             }
 
             Section("Connected Drives") {
@@ -39,8 +27,8 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
-        .onChange(of: store.selectedDriveID) { _, _ in
-            store.clearPreview()
+        .onChange(of: store.selectedDriveID) { _, driveID in
+            store.selectDriveSource(driveID)
         }
     }
 }

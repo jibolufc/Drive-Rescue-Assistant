@@ -125,19 +125,3 @@ struct PreviewFile: Identifiable, Hashable {
         }
     }
 }
-
-enum WorkflowMode: String, CaseIterable, Identifiable {
-    case driveRescue = "External Drive Rescue"
-    case macTransfer = "Move From This Mac"
-
-    var id: String { rawValue }
-
-    var iconName: String {
-        switch self {
-        case .driveRescue:
-            return "externaldrive"
-        case .macTransfer:
-            return "macbook.and.arrow.down"
-        }
-    }
-}

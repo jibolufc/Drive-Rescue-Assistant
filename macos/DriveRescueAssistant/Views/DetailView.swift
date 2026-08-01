@@ -4,31 +4,14 @@ struct DetailView: View {
     @Bindable var store: DriveStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            switch store.workflow {
-            case .driveRescue:
-                if let drive = store.selectedDrive {
-                    DriveDetailContent(store: store, drive: drive)
-                } else {
-                    EmptyDriveView()
-                }
-            case .macTransfer:
-                MacTransferContent(store: store)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-}
-
-private struct MacTransferContent: View {
-    @Bindable var store: DriveStore
-
-    var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 header
                 safetyNotes
                 sourceAndDestination
+                if let drive = store.selectedDrive {
+                    driveDetails(drive)
+                }
                 options
                 actions
                 PreviewSelectionView(store: store)
@@ -36,25 +19,27 @@ private struct MacTransferContent: View {
                 activity
             }
             .padding(32)
-            .frame(maxWidth: 760, alignment: .leading)
+            .frame(maxWidth: 800, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Move From This Mac")
+                Text("Copy Readable Files")
                     .font(.largeTitle)
                     .fontWeight(.semibold)
-                    .lineLimit(2)
                 Spacer()
-                StatusBadge(label: canTransfer ? "Ready" : "Choose folders", status: canTransfer ? .canExtract : .unknown)
+                StatusBadge(
+                    label: canTransfer ? "Ready to preview" : "Choose locations",
+                    status: canTransfer ? .canExtract : .unknown
+                )
             }
 
-            Text("Copy selected files from an internal folder to an external destination.")
+            Text("Preview and copy selected files directly from the source to the destination.")
                 .font(.title3)
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -62,12 +47,14 @@ private struct MacTransferContent: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Safety Notes")
                 .font(.headline)
-            Label("Preview first, then copy only what you choose.", systemImage: "checkmark.circle")
+            Label("The source is read only by Drive Rescue Assistant and is not modified.", systemImage: "checkmark.circle")
                 .foregroundStyle(.secondary)
-            Label("The source folder is not modified.", systemImage: "checkmark.circle")
+            Label("Files copy directly to the selected destination without local staging.", systemImage: "checkmark.circle")
                 .foregroundStyle(.secondary)
-            Label("Choose an external drive or separate folder as the destination.", systemImage: "checkmark.circle")
-                .foregroundStyle(.secondary)
+            if store.sourceAndDestinationShareVolume {
+                Label("Source and destination are on the same storage device. Another drive is safer for rescue.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            }
         }
     }
 
@@ -76,40 +63,107 @@ private struct MacTransferContent: View {
             Text("Source and Destination")
                 .font(.headline)
 
-            pathChooser(
+            locationRow(
                 title: "Source",
-                text: store.sourcePath.isEmpty ? "Choose a folder on this Mac." : store.sourcePath,
-                systemImage: "folder",
-                isEmpty: store.sourcePath.isEmpty,
+                name: store.sourceDisplayName,
+                path: store.sourcePath.isEmpty ? "Choose a connected drive or folder." : store.sourcePath,
+                systemImage: store.selectedDrive == nil ? "folder" : "externaldrive",
+                ready: !store.sourcePath.isEmpty,
                 action: store.chooseSourceFolder
             )
 
-            pathChooser(
+            locationRow(
                 title: "Destination",
-                text: destinationText,
-                systemImage: "externaldrive",
-                isEmpty: store.destinationPath.isEmpty,
+                name: destinationName,
+                path: store.destinationPath.isEmpty ? "Choose a writable folder, preferably on another drive." : store.destinationPath,
+                systemImage: "externaldrive.badge.checkmark",
+                ready: destinationIsWritable,
                 action: store.chooseDestination
             )
+
+            if let destination = store.destinationInspection {
+                HStack(spacing: 14) {
+                    Label(destination.filesystem ?? "Format unknown", systemImage: "internaldrive")
+                    Label(destination.freeBytes.map(ByteFormatter.string) ?? "Free space unknown", systemImage: "chart.pie")
+                    Label(destination.isWritable ? "Writable" : "Read-only", systemImage: destination.isWritable ? "checkmark.circle" : "xmark.circle")
+                        .foregroundStyle(destination.isWritable ? Color.secondary : Color.red)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+            }
         }
     }
 
-    private func pathChooser(title: String, text: String, systemImage: String, isEmpty: Bool, action: @escaping () -> Void) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
+    private func locationRow(
+        title: String,
+        name: String,
+        path: String,
+        systemImage: String,
+        ready: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.title3)
+                .foregroundStyle(ready ? .green : .secondary)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.subheadline)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(name)
                     .fontWeight(.semibold)
-                Text(text)
+                Text(path)
+                    .font(.caption)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .foregroundStyle(isEmpty ? .secondary : .primary)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(action: action) {
+                Label("Choose", systemImage: "folder")
+            }
+            .disabled(store.isExtractionActive)
+        }
+        .padding(12)
+        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func driveDetails(_ drive: Drive) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Source Drive")
+                .font(.headline)
+
+            Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 8) {
+                DetailRow("Device", drive.deviceID ?? "Unknown")
+                DetailRow("Format", drive.filesystem?.uppercased() ?? "Unknown")
+                DetailRow("Size", ByteFormatter.string(drive.sizeBytes))
+                DetailRow("Writable", drive.isWritable.map { $0 ? "Yes" : "No" } ?? "Unknown")
             }
 
-            Spacer()
-
-            Button(action: action) {
-                Label("Choose", systemImage: systemImage)
+            if drive.mountPath == nil {
+                Text("This drive is visible but not mounted. Try a read-only mount or inspect it in Disk Utility before copying.")
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    Button {
+                        Task { await store.tryReadOnlyMount() }
+                    } label: {
+                        Label("Try Read-Only Mount", systemImage: "externaldrive.badge.plus")
+                    }
+                    .disabled(store.isRepairActionRunning)
+                    Button {
+                        store.openDiskUtility()
+                    } label: {
+                        Label("Open Disk Utility", systemImage: "stethoscope")
+                    }
+                    Button {
+                        store.copyTerminalCommands()
+                    } label: {
+                        Label("Copy Commands", systemImage: "terminal")
+                    }
+                    .disabled(drive.deviceID == nil)
+                }
             }
         }
     }
@@ -126,10 +180,7 @@ private struct MacTransferContent: View {
             }
             .pickerStyle(.segmented)
             .disabled(store.isExtractionActive)
-            .accessibilityLabel("File types to copy")
-            .onChange(of: store.extractionScope) { _, _ in
-                store.clearPreview()
-            }
+            .onChange(of: store.extractionScope) { _, _ in store.clearPreview() }
 
             Picker("Existing files", selection: $store.conflictPolicy) {
                 ForEach(ConflictPolicy.allCases) { policy in
@@ -138,14 +189,12 @@ private struct MacTransferContent: View {
             }
             .pickerStyle(.segmented)
             .disabled(store.isExtractionActive)
-            .accessibilityHint("Skip is safest. Keep Both creates a new recovered filename. Replace requires confirmation.")
 
             Toggle(isOn: $store.compressOutput) {
                 Label("Compress to ZIP", systemImage: "archivebox")
             }
             .toggleStyle(.checkbox)
             .disabled(store.isExtractionActive)
-            .accessibilityHint("Creates one ZIP archive at the destination")
             .onChange(of: store.compressOutput) { _, compressed in
                 store.clearPreview()
                 if compressed {
@@ -159,14 +208,12 @@ private struct MacTransferContent: View {
             }
             .toggleStyle(.checkbox)
             .disabled(store.isExtractionActive || store.compressOutput)
-            .accessibilityHint("Checks each folder copy with SHA-256 and records the result in the local report")
 
             Toggle(isOn: $store.resumeExtractions) {
                 Label("Resume completed files", systemImage: "arrow.clockwise")
             }
             .toggleStyle(.checkbox)
             .disabled(store.isExtractionActive || store.compressOutput)
-            .accessibilityHint("Uses the local recovery manifest to skip matching completed folder copies")
         }
     }
 
@@ -180,25 +227,15 @@ private struct MacTransferContent: View {
             .disabled(!canTransfer || store.isExtractionActive)
             .keyboardShortcut("p", modifiers: [.command, .shift])
 
-            if canTransfer {
-                Button {
-                    Task { await store.transferFiles() }
-                } label: {
-                    Label("Copy Files", systemImage: "square.and.arrow.down")
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(store.isExtractionActive || !store.hasPreviewSelection)
-                .help(store.hasPreviewSelection ? "Copy the selected preview items" : "Preview and select files first")
-                .keyboardShortcut(.return, modifiers: [.command])
-            } else {
-                Button {
-                    store.activityLog = "Choose a source folder and destination first."
-                } label: {
-                    Label("Copy Files", systemImage: "square.and.arrow.down")
-                }
-                .buttonStyle(.bordered)
-                .disabled(true)
+            Button {
+                Task { await store.transferFiles() }
+            } label: {
+                Label("Copy Files", systemImage: "square.and.arrow.down")
             }
+            .buttonStyle(.borderedProminent)
+            .disabled(!canTransfer || store.isExtractionActive || !store.hasPreviewSelection)
+            .help(store.hasPreviewSelection ? "Copy the selected preview items" : "Preview and select files first")
+            .keyboardShortcut(.return, modifiers: [.command])
 
             if store.isExtractionActive {
                 Button {
@@ -206,7 +243,6 @@ private struct MacTransferContent: View {
                 } label: {
                     Label("Cancel", systemImage: "xmark.circle")
                 }
-                .buttonStyle(.bordered)
                 .keyboardShortcut(.cancelAction)
             }
         }
@@ -225,35 +261,16 @@ private struct MacTransferContent: View {
         }
     }
 
-    private var destinationText: String {
-        if store.destinationPath.isEmpty {
-            return "Choose where copied files should go."
-        }
-        if store.compressOutput {
-            return "\(store.destinationPath)  •  ZIP output"
-        }
-        return store.destinationPath
+    private var destinationName: String {
+        store.destinationInspection?.volumeName
+            ?? (store.destinationPath.isEmpty ? "No destination selected" : URL(fileURLWithPath: store.destinationPath).lastPathComponent)
+    }
+
+    private var destinationIsWritable: Bool {
+        store.destinationInspection?.isWritable == true
     }
 
     private var canTransfer: Bool {
-        !store.sourcePath.isEmpty && !store.destinationPath.isEmpty
-    }
-}
-
-private struct EmptyDriveView: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: "externaldrive")
-                .font(.system(size: 32))
-                .foregroundStyle(.secondary)
-            Text("Connect or select a drive to begin.")
-                .font(.title3)
-                .fontWeight(.medium)
-                .foregroundStyle(.primary)
-            Text("You can still use Move From This Mac without an external drive.")
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(32)
+        !store.sourcePath.isEmpty && !store.destinationPath.isEmpty && destinationIsWritable
     }
 }

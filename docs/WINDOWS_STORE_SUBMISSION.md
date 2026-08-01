@@ -7,6 +7,7 @@
 - Publisher: `CN=AC772371-FB65-4313-A8AB-41D0B9D11E49`
 - Publisher display name: `ASFCoker`
 - Store ID: `9PH7LLDS2V78`
+- Current package line: `0.6.x.0`
 
 These values are public package identity metadata, not account credentials.
 
@@ -36,3 +37,4 @@ The Store package is intentionally separate from the public Windows ZIP. It is u
 - Capability: `runFullTrust`, required for the packaged desktop application.
 - The generated package uses temporary packaging artwork. Replace it with the approved Drive Rescue Assistant logo before public Store submission.
 - The direct GitHub `.exe` remains separately packaged and is not signed by the Microsoft Store.
+- v0.6 confirms destination format, free space, and writable state before preview, and warns when source and destination share one storage device.

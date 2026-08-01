@@ -23,6 +23,38 @@ from drive_rescue.core.reporter import write_report
 
 
 class ExtractorTests(unittest.TestCase):
+    def test_destination_preflight_rejects_read_only_location(self):
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source"
+            destination = Path(tmp) / "destination"
+            source.mkdir()
+
+            with patch("drive_rescue.core.extractor.os.access", return_value=False):
+                with self.assertRaisesRegex(PermissionError, "read-only or not writable"):
+                    extract_files(
+                        ExtractionOptions(
+                            source=source,
+                            destination=destination,
+                            dry_run=True,
+                        )
+                    )
+
+    def test_same_device_transfer_is_reported_as_a_warning(self):
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source"
+            destination = Path(tmp) / "destination"
+            source.mkdir()
+
+            report = extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=destination,
+                    dry_run=True,
+                )
+            )
+
+            self.assertTrue(any("same storage device" in warning for warning in report.warnings))
+
     def test_source_permission_preflight_stops_before_scan(self):
         with TemporaryDirectory() as tmp:
             source = Path(tmp) / "source"

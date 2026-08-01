@@ -2,7 +2,7 @@
 
 Drive Rescue Assistant is a local-first, cross-platform external drive rescue tool. It helps inspect removable drives, explain likely read/write problems, and extract readable files into a normal folder without modifying the source drive.
 
-The current v0.5 beta is intentionally conservative:
+The current v0.6 beta is intentionally conservative:
 
 - Scan mounted drives.
 - Inspect one drive or mount path.
@@ -18,6 +18,9 @@ The current v0.5 beta is intentionally conservative:
 - Explain macOS Full Disk Access failures before creating an empty report.
 - Produce an explicitly exported safe diagnostic without paths, filenames, or hashes.
 - Avoid delete, format, repair, repartition, force-mount, or permission-bypass operations.
+- Use one source-to-destination workflow for connected drives and manually selected folders.
+- Show destination format, free space, and writable state before previewing.
+- Warn when source and destination are on the same storage device.
 
 Reliable Rescue in v0.5 adds optional SHA-256 verification for
 folder copies. Verified file digests are written only to the local extraction
@@ -74,7 +77,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests
 
 ## Mac App
 
-The repo includes a first SwiftUI macOS interface with both SwiftPM and Xcode entrypoints.
+The repo includes a SwiftUI macOS interface with both SwiftPM and Xcode entrypoints.
 
 ```bash
 swift build
@@ -86,11 +89,11 @@ The app keeps the same safety model as the CLI: scan, inspect, preview extractio
 
 Preview and extraction can be limited to all files, documents, photos, videos, audio, or archives. The app can also write matched files into a ZIP archive to save destination space. Folder extraction can optionally verify each copied file with SHA-256 and resume matching completed files from a local recovery manifest; these options are unavailable when ZIP output is selected.
 
-The Mac app also includes a "Move From This Mac" workflow for copying a user-selected internal folder to an external destination with the same preview, file-type filter, and ZIP options.
+v0.6 uses one Copy Readable Files workspace. Selecting a connected drive fills the source, while Choose Drive or Folder supports camera cards and ordinary folders without introducing a separate mode. Files copy directly from source to destination without being staged on the Mac.
 
 Use `DriveRescueAssistant.xcodeproj` for signing, Archive, asset catalog work, and future App Store preparation.
 
-Packaged v0.5 Mac builds include a universal self-contained extraction engine,
+Packaged Mac builds include a universal self-contained extraction engine,
 so testers do not need to install Python separately.
 
 For a Developer ID-signed direct-download package and Apple's notarization
@@ -117,7 +120,7 @@ Windows and Linux friend-test packages are built automatically by `.github/workf
 
 Both desktop packages are self-contained and do not require Python. Their shared GUI supports detected-drive selection, source/destination folder pickers, file-type filters, individual preview selection, and optional ZIP extraction.
 
-The same workflow also produces a private GitHub Actions artifact named `MicrosoftStorePackage`. Its `.msixupload` file uses the reserved Partner Center identity and is intended for Store submission, not public direct installation. See `docs/WINDOWS_STORE_SUBMISSION.md`.
+The same workflow also produces a private GitHub Actions artifact named `MicrosoftStorePackage`. Its `.msixupload` file uses the reserved Partner Center identity and is intended for Store submission, not public direct installation. The Xcode project includes a sandboxed `Store` configuration for validation; it is not submission-ready until the bundled extraction helper passes sandbox runtime testing. See `docs/WINDOWS_STORE_SUBMISSION.md` and `docs/store/apple-app-store.md`.
 
 ## Safety Promise
 

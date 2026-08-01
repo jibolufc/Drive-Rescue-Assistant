@@ -7,7 +7,7 @@
   <Identity
     Name="ASFCoker.DriveRescueAssistant"
     Publisher="CN=AC772371-FB65-4313-A8AB-41D0B9D11E49"
-    Version="0.3.0.0"
+    Version="0.6.0.0"
     ProcessorArchitecture="x64" />
 
   <Properties>

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import queue
+import os
 import platform
+import shutil
 import sys
 import threading
 import tkinter as tk
@@ -18,6 +20,7 @@ from .core.extractor import (
     extract_files,
     preview_items,
 )
+from .core.compatibility import detect_filesystem, display_filesystem
 from .core.manifest import default_manifest_path
 from .core.models import DriveInfo, ExtractionOptions, ExtractionProgress, ExtractionReport, PreviewItem
 from .core.reporter import write_report
@@ -57,6 +60,7 @@ class DriveRescueDesktop(tk.Tk):
 
         self.source_var = tk.StringVar()
         self.destination_var = tk.StringVar()
+        self.destination_details_var = tk.StringVar(value="Choose a writable destination, preferably on another drive.")
         self.scope_var = tk.StringVar(value="all")
         self.compress_var = tk.BooleanVar(value=False)
         self.verify_var = tk.BooleanVar(value=False)
@@ -137,6 +141,9 @@ class DriveRescueDesktop(tk.Tk):
         ttk.Label(destination, text="Extraction Destination", style="Section.TLabel").grid(row=0, column=0, sticky="w")
         ttk.Entry(destination, textvariable=self.destination_var, state="readonly").grid(row=1, column=0, sticky="ew", pady=(6, 0))
         ttk.Button(destination, text="Choose Folder", command=self.choose_destination).grid(row=1, column=1, padx=(8, 0), pady=(6, 0))
+        ttk.Label(destination, textvariable=self.destination_details_var, style="Muted.TLabel").grid(
+            row=2, column=0, columnspan=2, sticky="w", pady=(5, 0)
+        )
 
         options = ttk.Frame(content)
         options.grid(row=4, column=0, sticky="ew", pady=(16, 0))
@@ -252,8 +259,31 @@ class DriveRescueDesktop(tk.Tk):
         path = filedialog.askdirectory(title="Choose an extraction destination")
         if path:
             self.destination_var.set(path)
-            self.status_var.set("Destination selected. Preview is ready when you are.")
+            destination = Path(path)
+            writable = os.access(destination, os.W_OK)
+            filesystem = display_filesystem(detect_filesystem(destination))
+            free = format_bytes(shutil.disk_usage(destination).free)
+            same_device = self._source_and_destination_share_device(destination)
+            self.destination_details_var.set(
+                f"{filesystem}  |  {free} free  |  {'Writable' if writable else 'Read-only'}"
+            )
+            if not writable:
+                self.status_var.set("The destination is read-only. Choose a writable folder or drive.")
+            elif same_device:
+                self.status_var.set(
+                    "Source and destination are on the same storage device. Another drive is safer for rescue."
+                )
+            else:
+                self.status_var.set("Destination selected. Preview is ready when you are.")
             self._clear_preview()
+
+    def _source_and_destination_share_device(self, destination: Path) -> bool:
+        if not self.source_var.get():
+            return False
+        try:
+            return Path(self.source_var.get()).stat().st_dev == destination.stat().st_dev
+        except OSError:
+            return False
 
     def preview(self) -> None:
         source = self._validated_source()
@@ -385,7 +415,11 @@ class DriveRescueDesktop(tk.Tk):
         if not self.destination_var.get():
             messagebox.showinfo("Choose a destination", "Choose where the extracted files should be saved.")
             return None
-        return Path(self.destination_var.get()).expanduser().resolve()
+        destination = Path(self.destination_var.get()).expanduser().resolve()
+        if not destination.is_dir() or not os.access(destination, os.W_OK):
+            messagebox.showerror("Destination unavailable", "Choose a mounted, writable destination folder.")
+            return None
+        return destination
 
     def _clear_preview(self) -> None:
         self.preview_items = []

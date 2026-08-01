@@ -29,8 +29,8 @@ This is an early friend-test build of Drive Rescue Assistant.
 
 What to test:
 
-- External Drive Rescue
-- Move From This Mac
+- One Copy Readable Files workflow for drives, camera cards, and folders
+- Direct source-to-destination copying without local staging
 - Preview before copying
 - File type filters
 - ZIP compression

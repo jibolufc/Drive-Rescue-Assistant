@@ -2,10 +2,17 @@ import AppKit
 import Foundation
 import Observation
 
+struct DestinationInspection: Equatable {
+    let volumeName: String?
+    let filesystem: String?
+    let freeBytes: Int64?
+    let isWritable: Bool
+    let volumeIdentifier: String?
+}
+
 @Observable
 final class DriveStore {
     var drives: [Drive] = []
-    var workflow: WorkflowMode = .driveRescue
     var selectedDriveID: Drive.ID?
     var sourcePath: String = ""
     var destinationPath: String = ""
@@ -32,14 +39,40 @@ final class DriveStore {
     private let cli: DriveRescueCLI
     private var extractionRunner: DriveRescueCLI.ProcessRunner?
     private var extractionTimer: Timer?
+    private var sourceAccessURL: URL?
+    private var destinationAccessURL: URL?
 
     init(projectRoot: URL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)) {
         self.cli = DriveRescueCLI(projectRoot: projectRoot)
     }
 
     var selectedDrive: Drive? {
-        guard let selectedDriveID else { return drives.first }
+        guard let selectedDriveID else { return nil }
         return drives.first { $0.id == selectedDriveID }
+    }
+
+    var sourceDisplayName: String {
+        if let selectedDrive {
+            return selectedDrive.name
+        }
+        guard !sourcePath.isEmpty else { return "No source selected" }
+        return URL(fileURLWithPath: sourcePath).lastPathComponent
+    }
+
+    var destinationInspection: DestinationInspection? {
+        guard !destinationPath.isEmpty else { return nil }
+        return inspectLocation(URL(fileURLWithPath: destinationPath))
+    }
+
+    var sourceAndDestinationShareVolume: Bool {
+        guard !sourcePath.isEmpty,
+              let source = inspectLocation(URL(fileURLWithPath: sourcePath)),
+              let destinationInspection,
+              let sourceID = source.volumeIdentifier,
+              let destinationID = destinationInspection.volumeIdentifier else {
+            return false
+        }
+        return sourceID == destinationID
     }
 
     var isExtractionActive: Bool {
@@ -70,16 +103,31 @@ final class DriveStore {
         isRefreshing = true
         defer { isRefreshing = false }
 
+        #if STORE
+        drives = []
+        selectedDriveID = nil
+        activityLog = sourcePath.isEmpty
+            ? "Choose a source drive or folder to begin."
+            : "Source access is user approved. Choose a destination, then preview."
+        #else
         do {
             let scanned = try await cli.scan()
             drives = scanned
-            if selectedDriveID == nil || !scanned.contains(where: { $0.id == selectedDriveID }) {
-                selectedDriveID = scanned.first?.id
+            if let selectedDriveID, !scanned.contains(where: { $0.id == selectedDriveID }) {
+                self.selectedDriveID = nil
+                if scanned.allSatisfy({ $0.mountPath != sourcePath }) {
+                    sourcePath = ""
+                    clearPreview()
+                }
+            }
+            if selectedDriveID == nil, sourcePath.isEmpty, let first = scanned.first {
+                selectDriveSource(first.id)
             }
             activityLog = scanned.isEmpty ? "No mounted or visible external drives found." : "Found \(scanned.count) drive\(scanned.count == 1 ? "" : "s")."
         } catch {
             activityLog = error.localizedDescription
         }
+        #endif
     }
 
     @MainActor
@@ -90,12 +138,28 @@ final class DriveStore {
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = false
         panel.prompt = "Choose"
-        panel.message = "Choose the folder on this Mac that should be copied."
+        panel.message = "Choose a drive or folder containing the readable files to copy."
 
         if panel.runModal() == .OK, let url = panel.url {
+            replaceSecurityScopedAccess(current: &sourceAccessURL, with: url)
+            selectedDriveID = nil
             sourcePath = url.path
+            activityLog = "Source selected. Choose a destination, then preview."
             clearPreview()
         }
+    }
+
+    @MainActor
+    func selectDriveSource(_ driveID: Drive.ID?) {
+        selectedDriveID = driveID
+        guard let driveID, let drive = drives.first(where: { $0.id == driveID }) else {
+            return
+        }
+        sourcePath = drive.mountPath ?? ""
+        activityLog = drive.mountPath == nil
+            ? "\(drive.name) is visible but not mounted."
+            : "\(drive.name) selected as the source. Choose a destination, then preview."
+        clearPreview()
     }
 
     @MainActor
@@ -109,8 +173,16 @@ final class DriveStore {
         panel.message = "Choose where recovered files should be copied."
 
         if panel.runModal() == .OK, let url = panel.url {
+            replaceSecurityScopedAccess(current: &destinationAccessURL, with: url)
             destinationPath = url.path
             destinationFreeBytes = availableCapacity(at: url)
+            if let inspection = destinationInspection, !inspection.isWritable {
+                activityLog = "The selected destination is read-only. Choose a writable folder or drive."
+            } else if sourceAndDestinationShareVolume {
+                activityLog = "Source and destination are on the same storage device. Another drive is safer for rescue."
+            } else {
+                activityLog = "Destination selected. Preview is ready when you are."
+            }
             clearPreview()
         }
     }
@@ -284,16 +356,6 @@ final class DriveStore {
     }
 
     @MainActor
-    func previewExtraction() async {
-        await runDriveExtraction(dryRun: true)
-    }
-
-    @MainActor
-    func extractFiles() async {
-        await runDriveExtraction(dryRun: false)
-    }
-
-    @MainActor
     func previewTransfer() async {
         await runTransferExtraction(dryRun: true)
     }
@@ -304,27 +366,9 @@ final class DriveStore {
     }
 
     @MainActor
-    private func runDriveExtraction(dryRun: Bool) async {
-        guard let drive = selectedDrive else {
-            activityLog = "Select a drive first."
-            return
-        }
-        guard let source = drive.mountPath else {
-            activityLog = "Drive is visible but not mounted. Extraction is unavailable until it is mounted."
-            return
-        }
-        guard !destinationPath.isEmpty else {
-            activityLog = "Choose a destination folder first."
-            return
-        }
-
-        await runExtraction(source: source, dryRun: dryRun)
-    }
-
-    @MainActor
     private func runTransferExtraction(dryRun: Bool) async {
         guard !sourcePath.isEmpty else {
-            activityLog = "Choose a source folder on this Mac first."
+            activityLog = "Choose a mounted source drive or folder first."
             return
         }
         guard !destinationPath.isEmpty else {
@@ -337,6 +381,10 @@ final class DriveStore {
 
     @MainActor
     private func runExtraction(source: String, dryRun: Bool) async {
+        if let destinationInspection, !destinationInspection.isWritable {
+            activityLog = "The destination is read-only. Choose a writable folder or drive."
+            return
+        }
         guard !isDestinationInsideSource(source: source, destination: destinationPath) else {
             activityLog = "Choose a destination outside the source folder."
             return
@@ -476,6 +524,38 @@ final class DriveStore {
         } catch {
             return nil
         }
+    }
+
+    private func inspectLocation(_ url: URL) -> DestinationInspection? {
+        var candidate = url.standardizedFileURL
+        while !FileManager.default.fileExists(atPath: candidate.path), candidate.path != "/" {
+            candidate.deleteLastPathComponent()
+        }
+        do {
+            let keys: Set<URLResourceKey> = [
+                .volumeAvailableCapacityForImportantUsageKey,
+                .volumeIdentifierKey,
+                .volumeIsReadOnlyKey,
+                .volumeLocalizedFormatDescriptionKey,
+                .volumeNameKey,
+            ]
+            let values = try candidate.resourceValues(forKeys: keys)
+            return DestinationInspection(
+                volumeName: values.volumeName,
+                filesystem: values.volumeLocalizedFormatDescription,
+                freeBytes: values.volumeAvailableCapacityForImportantUsage,
+                isWritable: values.volumeIsReadOnly != true && FileManager.default.isWritableFile(atPath: candidate.path),
+                volumeIdentifier: values.volumeIdentifier.map(String.init(describing:))
+            )
+        } catch {
+            return nil
+        }
+    }
+
+    private func replaceSecurityScopedAccess(current: inout URL?, with url: URL) {
+        current?.stopAccessingSecurityScopedResource()
+        _ = url.startAccessingSecurityScopedResource()
+        current = url
     }
 
     private func startExtractionTimer() {

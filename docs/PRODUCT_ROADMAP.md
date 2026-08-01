@@ -1,6 +1,6 @@
 # Drive Rescue Assistant Product Roadmap
 
-Last reviewed: 31 July 2026
+Last reviewed: 1 August 2026
 
 ## Product Lines
 
@@ -14,11 +14,11 @@ Drive Rescue Assistant should grow through three clear capability levels instead
 
 The simple workflow remains the default even after advanced editions exist.
 
-## Current Position: v0.5.2 Real-Drive Reliability
+## Current Position: v0.6 Direct Transfer Beta
 
-Status: v0.5.2-beta is feature-complete for owner testing. Real-drive and
-clean-machine feedback remain required before the Reliable Rescue exit criteria
-are complete.
+Status: v0.6 implementation is ready for owner testing. Direct two-drive,
+clean-machine, App Sandbox runtime, and Partner Center validation remain
+required before the milestone exit criteria are complete.
 
 Implemented:
 
@@ -45,10 +45,15 @@ Implemented:
 - Source-access preflight with direct macOS Full Disk Access guidance.
 - Protected operating-system metadata reported separately from unreadable files.
 - Privacy-safe diagnostics with bounded error detail and no filenames or paths.
+- One source-to-destination workflow for drives, camera cards, and folders.
+- Direct transfer without local staging.
+- Destination format, capacity, and writable-state confirmation.
+- Same-storage-device safety warning.
+- Separate Xcode Store configuration and v0.6 Microsoft Store package line.
 
 Not yet public-release ready:
 
-- Store-safe macOS build configuration.
+- App Sandbox runtime approval for the bundled macOS extraction helper.
 - Production Windows direct-download signing.
 - Store screenshots, listing copy, support site, and final privacy URLs.
 - Clean-machine confirmation on macOS, Windows, and Linux.
@@ -116,12 +121,14 @@ Exit criteria:
 
 Goal: separate Store-safe capabilities from direct desktop capabilities.
 
-- Add a dedicated Store build configuration using App Sandbox.
-- Use system source and destination pickers.
+- Add a dedicated Store build configuration using App Sandbox. Implemented;
+  runtime validation remains.
+- Use system source and destination pickers. Implemented in the macOS interface.
 - Use security-scoped resource access on macOS.
 - Replace unrestricted Store drive scanning with user-approved source selection.
 - Keep `diskutil` mounting and other low-level actions in the direct edition.
-- Finish Microsoft Store package identity and validation.
+- Finish Microsoft Store package identity and validation. Identity and package
+  automation are implemented; Partner Center validation remains.
 - Add privacy, support, licence, and third-party notices.
 - Ensure the app reports unavailable capabilities instead of showing broken controls.
 

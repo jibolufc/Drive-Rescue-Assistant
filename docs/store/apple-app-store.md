@@ -45,7 +45,7 @@ Delete mode should be excluded from the first store release.
 
 The repo includes `DriveRescueAssistant.xcodeproj` as the Apple-distribution track.
 
-Current development builds use `Development.entitlements` because the app still calls the local Python CLI engine. A future App Store build should move disk scanning/extraction into native Swift code or a bundled helper that works inside Apple's sandbox rules, then switch to `Store.entitlements`.
+Debug and Release builds use `Development.entitlements` because the app still calls the local Python CLI engine. v0.6 adds a separate Xcode `Store` configuration using `Store.entitlements` and the user-selected read/write entitlement. This configuration is for sandbox validation only: do not submit it until disk scanning and extraction have been proven with the bundled helper inside the App Sandbox, or moved to a sandbox-compatible native/helper implementation.
 
 Before App Store submission, add:
 
