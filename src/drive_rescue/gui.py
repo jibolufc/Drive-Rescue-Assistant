@@ -52,6 +52,8 @@ class DriveRescueDesktop(tk.Tk):
 
         self.drives: list[DriveInfo] = []
         self.preview_items: list[PreviewItem] = []
+        self.preview_search_var = tk.StringVar()
+        self.preview_item_by_id: dict[str, PreviewItem] = {}
         self.worker_messages: queue.Queue[tuple[str, object]] = queue.Queue()
         self.cancel_event = threading.Event()
         self.extraction_started_at: float | None = None
@@ -195,12 +197,15 @@ class DriveRescueDesktop(tk.Tk):
         ttk.Button(preview_header, text="Select All", command=self.select_all).grid(row=0, column=2)
         ttk.Button(preview_header, text="Clear", command=self.clear_selection).grid(row=0, column=3, padx=(6, 0))
 
-        columns = ("path", "status", "size")
-        self.preview_tree = ttk.Treeview(content, columns=columns, show="headings", selectmode="extended")
-        self.preview_tree.heading("path", text="File")
+        self.preview_search_var.trace_add("write", lambda *_args: self._render_preview_tree())
+        ttk.Entry(content, textvariable=self.preview_search_var).grid(row=7, column=0, sticky="ew", pady=(8, 0))
+
+        columns = ("status", "size")
+        self.preview_tree = ttk.Treeview(content, columns=columns, show="tree headings", selectmode="extended")
+        self.preview_tree.heading("#0", text="File or folder")
         self.preview_tree.heading("status", text="Status")
         self.preview_tree.heading("size", text="Size")
-        self.preview_tree.column("path", minwidth=280, width=450, stretch=True)
+        self.preview_tree.column("#0", minwidth=280, width=450, stretch=True)
         self.preview_tree.column("status", minwidth=120, width=140, stretch=False)
         self.preview_tree.column("size", minwidth=90, width=110, stretch=False, anchor="e")
         self.preview_tree.grid(row=8, column=0, sticky="nsew", pady=(7, 0))
@@ -318,8 +323,8 @@ class DriveRescueDesktop(tk.Tk):
         if source == destination or source in destination.parents:
             messagebox.showerror("Choose another destination", "The destination must not be inside the source folder.")
             return
-        selected_ids = self.preview_tree.selection()
-        if not selected_ids:
+        selected = self._selected_preview_items()
+        if not selected:
             messagebox.showinfo("Nothing selected", "Select at least one file from the preview.")
             return
         if self.conflict_var.get() == "replace" and not messagebox.askyesno(
@@ -328,7 +333,7 @@ class DriveRescueDesktop(tk.Tk):
         ):
             self.status_var.set("Extraction cancelled before replacing any destination files.")
             return
-        selected = frozenset(self.preview_items[int(item_id)].path for item_id in selected_ids)
+        selected_paths = frozenset(item.path for item in selected)
         self.cancel_event.clear()
         self.extraction_started_at = time.monotonic()
         self.last_report_path = None
@@ -341,7 +346,7 @@ class DriveRescueDesktop(tk.Tk):
             include_hidden=False,
             scope=self.scope_var.get(),
             compress=self.compress_var.get(),
-            selected_paths=selected,
+            selected_paths=selected_paths,
             progress_callback=lambda progress: self.worker_messages.put(("progress", progress)),
             cancel_check=self.cancel_event.is_set,
             verify_copies=self.verify_var.get(),
@@ -392,7 +397,7 @@ class DriveRescueDesktop(tk.Tk):
         webbrowser.open(self.last_diagnostic_path.resolve().as_uri())
 
     def select_all(self) -> None:
-        items = self.preview_tree.get_children()
+        items = [item_id for item_id in self.preview_item_by_id if item_id.startswith("file:")]
         if items:
             self.preview_tree.selection_set(items)
             self._update_selected_summary()
@@ -423,6 +428,8 @@ class DriveRescueDesktop(tk.Tk):
 
     def _clear_preview(self) -> None:
         self.preview_items = []
+        self.preview_item_by_id = {}
+        self.preview_search_var.set("")
         for item in self.preview_tree.get_children():
             self.preview_tree.delete(item)
         self.summary_var.set("No preview yet")
@@ -444,21 +451,12 @@ class DriveRescueDesktop(tk.Tk):
         self.preview_items = items
         recommended: list[str] = []
         for index, item in enumerate(items):
-            self.preview_tree.insert(
-                "",
-                "end",
-                iid=str(index),
-                values=(
-                    str(item.path),
-                    self._preview_status_label(item.status),
-                    format_bytes(item.size),
-                ),
-            )
+            item_id = f"file:{index}"
+            self.preview_item_by_id[item_id] = item
             if item.status != "already_recovered":
-                recommended.append(str(index))
+                recommended.append(item_id)
         if items:
-            if recommended:
-                self.preview_tree.selection_set(recommended)
+            self._render_preview_tree(recommended)
             self._update_selected_summary()
             recovered = sum(item.status == "already_recovered" for item in items)
             existing = sum(item.status == "destination_exists" for item in items)
@@ -476,10 +474,50 @@ class DriveRescueDesktop(tk.Tk):
             self.status_var.set("No readable files matched this file type.")
 
     def _update_selected_summary(self) -> None:
-        selection = self.preview_tree.selection()
-        total = sum(self.preview_items[int(item_id)].size for item_id in selection)
-        self.summary_var.set(f"{len(selection)} selected, {format_bytes(total)}")
-        self.extract_button.configure(state="normal" if selection else "disabled")
+        selected = self._selected_preview_items()
+        total = sum(item.size for item in selected)
+        self.summary_var.set(f"{len(selected)} selected, {format_bytes(total)}")
+        self.extract_button.configure(state="normal" if selected else "disabled")
+
+    def _render_preview_tree(self, selected_ids: list[str] | None = None) -> None:
+        if not hasattr(self, "preview_tree"):
+            return
+        for item in self.preview_tree.get_children():
+            self.preview_tree.delete(item)
+        query = self.preview_search_var.get().strip().lower()
+        folders: dict[str, str] = {}
+        visible_ids: list[str] = []
+        for item_id, item in self.preview_item_by_id.items():
+            if query and query not in str(item.path).lower():
+                continue
+            folder = str(item.path.parent)
+            folder_id = folders.get(folder)
+            if folder_id is None:
+                folder_id = f"folder:{folder}"
+                folders[folder] = folder_id
+                self.preview_tree.insert("", "end", iid=folder_id, text=folder, values=("Folder", ""), open=True)
+            self.preview_tree.insert(
+                folder_id,
+                "end",
+                iid=item_id,
+                text=item.path.name,
+                values=(self._preview_status_label(item.status), format_bytes(item.size)),
+            )
+            visible_ids.append(item_id)
+        if selected_ids is not None:
+            self.preview_tree.selection_set([item_id for item_id in selected_ids if item_id in visible_ids])
+        self._update_selected_summary()
+
+    def _selected_preview_items(self) -> list[PreviewItem]:
+        selected: dict[str, PreviewItem] = {}
+        for item_id in self.preview_tree.selection():
+            if item_id.startswith("file:") and item_id in self.preview_item_by_id:
+                selected[item_id] = self.preview_item_by_id[item_id]
+            elif item_id.startswith("folder:"):
+                for child_id in self.preview_tree.get_children(item_id):
+                    if child_id in self.preview_item_by_id:
+                        selected[child_id] = self.preview_item_by_id[child_id]
+        return list(selected.values())
 
     @staticmethod
     def _preview_status_label(status: str) -> str:

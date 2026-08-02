@@ -10,7 +10,9 @@ class DriveInfo:
     name: str
     mount_path: Path | None
     device_id: str | None = None
+    volume_uuid: str | None = None
     filesystem: str | None = None
+    content_type: str | None = None
     partition_scheme: str | None = None
     size_bytes: int | None = None
     free_bytes: int | None = None

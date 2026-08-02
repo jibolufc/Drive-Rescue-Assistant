@@ -97,7 +97,11 @@ def _drive_from_diskutil_info(
             name=info.get("VolumeName") or fallback_name or identifier,
             mount_path=path,
             device_id=f"/dev/{identifier}",
-            filesystem=info.get("FilesystemType") or info.get("TypeBundle"),
+            volume_uuid=info.get("VolumeUUID"),
+            # A partition type (for example, Microsoft Basic Data) is not a verified filesystem.
+            # Only report a filesystem when diskutil confirms it, or when it is mounted.
+            filesystem=info.get("FilesystemType") or (info.get("TypeBundle") if mount_point else None),
+            content_type=info.get("Content"),
             partition_scheme=partition_scheme,
             size_bytes=info.get("TotalSize"),
             free_bytes=info.get("FreeSpace"),

@@ -142,8 +142,20 @@ struct DetailView: View {
                 DetailRow("Writable", drive.isWritable.map { $0 ? "Yes" : "No" } ?? "Unknown")
             }
 
+            HStack {
+                Button {
+                    store.rememberSelectedDrive()
+                } label: {
+                    Label("Remember This Drive", systemImage: "bookmark")
+                }
+                .disabled(store.isExtractionActive)
+                Text("Saved only on this Mac.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             if drive.mountPath == nil {
-                Text("This drive is visible but not mounted. Try a read-only mount or inspect it in Disk Utility before copying.")
+                Text(unmountedGuidance(for: drive))
                     .foregroundStyle(.secondary)
                 HStack(spacing: 10) {
                     Button {
@@ -264,6 +276,13 @@ struct DetailView: View {
     private var destinationName: String {
         store.destinationInspection?.volumeName
             ?? (store.destinationPath.isEmpty ? "No destination selected" : URL(fileURLWithPath: store.destinationPath).lastPathComponent)
+    }
+
+    private func unmountedGuidance(for drive: Drive) -> String {
+        if drive.filesystem == nil, (drive.contentType ?? "").localizedCaseInsensitiveContains("linux") || (drive.contentType ?? "").localizedCaseInsensitiveContains("raid") {
+            return "This looks like a Linux or NAS partition. macOS cannot confirm its filesystem or mount it here. Do not repair or format it; keep it for a compatible read-only recovery workflow."
+        }
+        return "This drive is visible but not mounted. Try a read-only mount or inspect it in Disk Utility before copying."
     }
 
     private var destinationIsWritable: Bool {

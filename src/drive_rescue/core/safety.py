@@ -29,10 +29,21 @@ def looks_like_time_machine(path: Path | None) -> bool:
 def diagnose_drive(drive: DriveInfo) -> list[str]:
     messages: list[str] = []
     filesystem = (drive.filesystem or "").lower()
+    content_type = (drive.content_type or "").lower()
     partition_scheme = (drive.partition_scheme or "").lower()
 
     if drive.mount_path is None:
         messages.append("Drive is visible but not mounted; extraction is unavailable until it is mounted.")
+        if not filesystem:
+            messages.append(
+                "The filesystem could not be confirmed while this partition is unmounted. "
+                "Do not repair, erase, or format it before preserving any readable data."
+            )
+        if "linux" in content_type or "raid" in content_type:
+            messages.append(
+                "This looks like a Linux or NAS data partition. macOS may not be able to mount it; "
+                "use a compatible read-only environment or a future disk-image workflow instead."
+            )
     if drive.is_writable is False:
         messages.append("Drive appears read-only; extraction may work, but deletion or modification should be avoided.")
     if filesystem == "ntfs":

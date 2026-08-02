@@ -49,6 +49,19 @@ class SafetyTests(unittest.TestCase):
         self.assertIn("not mounted", messages)
         self.assertIn("recover readable data before", messages)
 
+    def test_unmounted_linux_nas_partition_is_not_presented_as_a_confirmed_filesystem(self):
+        drive = DriveInfo(
+            name="disk6s4",
+            mount_path=None,
+            content_type="Linux_RAID",
+        )
+
+        messages = " ".join(diagnose_drive(drive))
+
+        self.assertIn("filesystem could not be confirmed", messages)
+        self.assertIn("Linux or NAS data partition", messages)
+        self.assertIn("Do not repair, erase, or format", messages)
+
     def test_apfs_time_machine_guidance_explains_permission_boundary(self):
         guided = with_guidance(
             DriveInfo(

@@ -27,6 +27,8 @@ final class DriveStore {
     var extractionProgress = ExtractionProgressState()
     var previewFiles: [PreviewFile] = []
     var selectedPreviewPaths: Set<String> = []
+    var previewSearchQuery = ""
+    var rememberedDrives: [RememberedDrive] = []
     var extractionStartedAt: Date?
     var extractionElapsedSeconds: TimeInterval = 0
     var isRefreshing = false
@@ -44,6 +46,7 @@ final class DriveStore {
 
     init(projectRoot: URL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)) {
         self.cli = DriveRescueCLI(projectRoot: projectRoot)
+        self.rememberedDrives = RememberedDriveStore.load()
     }
 
     var selectedDrive: Drive? {
@@ -98,6 +101,18 @@ final class DriveStore {
         return parts.joined(separator: " • ")
     }
 
+    var previewFolders: [PreviewFolder] {
+        let query = previewSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matching = previewFiles.filter {
+            query.isEmpty || $0.path.localizedCaseInsensitiveContains(query)
+        }
+        let grouped = Dictionary(grouping: matching) { file in
+            URL(fileURLWithPath: file.path).deletingLastPathComponent().path
+        }
+        return grouped.map { PreviewFolder(path: $0.key, files: $0.value.sorted { $0.path < $1.path }) }
+            .sorted { $0.path < $1.path }
+    }
+
     @MainActor
     func refresh() async {
         isRefreshing = true
@@ -113,6 +128,7 @@ final class DriveStore {
         do {
             let scanned = try await cli.scan()
             drives = scanned
+            updateRememberedDrives(with: scanned)
             if let selectedDriveID, !scanned.contains(where: { $0.id == selectedDriveID }) {
                 self.selectedDriveID = nil
                 if scanned.allSatisfy({ $0.mountPath != sourcePath }) {
@@ -203,11 +219,12 @@ final class DriveStore {
     func clearPreview() {
         previewFiles = []
         selectedPreviewPaths = []
+        previewSearchQuery = ""
     }
 
     @MainActor
     func selectAllPreviewFiles() {
-        selectedPreviewPaths = Set(previewFiles.map(\.path))
+        selectedPreviewPaths.formUnion(previewFolders.flatMap(\.files).map(\.path))
     }
 
     @MainActor
@@ -231,6 +248,52 @@ final class DriveStore {
         } else {
             selectedPreviewPaths.remove(path)
         }
+    }
+
+    @MainActor
+    func setPreviewFolder(_ folder: PreviewFolder, selected: Bool) {
+        let paths = folder.files.map(\.path)
+        if selected {
+            selectedPreviewPaths.formUnion(paths)
+        } else {
+            selectedPreviewPaths.subtract(paths)
+        }
+    }
+
+    func isPreviewFolderSelected(_ folder: PreviewFolder) -> Bool {
+        !folder.files.isEmpty && folder.files.allSatisfy { selectedPreviewPaths.contains($0.path) }
+    }
+
+    @MainActor
+    func rememberSelectedDrive() {
+        guard let drive = selectedDrive else {
+            activityLog = "Select a connected drive before adding it to My Drives."
+            return
+        }
+        let remembered = RememberedDrive(drive: drive)
+        if let index = rememberedDrives.firstIndex(where: { $0.identity == remembered.identity }) {
+            rememberedDrives[index] = rememberedDrives[index].refreshing(from: drive)
+        } else {
+            rememberedDrives.append(remembered)
+        }
+        RememberedDriveStore.save(rememberedDrives)
+        activityLog = "Added (drive.name) to My Drives on this Mac."
+    }
+
+    @MainActor
+    func forgetDrive(_ drive: RememberedDrive) {
+        rememberedDrives.removeAll { $0.identity == drive.identity }
+        RememberedDriveStore.save(rememberedDrives)
+        activityLog = "Removed (drive.name) from My Drives."
+    }
+
+    @MainActor
+    func selectRememberedDrive(_ remembered: RememberedDrive) {
+        guard let connected = drives.first(where: { $0.id == remembered.identity }) else {
+            activityLog = "(remembered.name) is not connected. Connect it, then refresh drives."
+            return
+        }
+        selectDriveSource(connected.id)
     }
 
     @MainActor
@@ -515,6 +578,18 @@ final class DriveStore {
         let sourcePath = NSString(string: source).standardizingPath
         let destinationPath = NSString(string: destination).standardizingPath
         return destinationPath == sourcePath || destinationPath.hasPrefix(sourcePath + "/")
+    }
+
+    private func updateRememberedDrives(with scanned: [Drive]) {
+        var changed = false
+        for drive in scanned {
+            guard let index = rememberedDrives.firstIndex(where: { $0.identity == drive.id }) else { continue }
+            rememberedDrives[index] = rememberedDrives[index].refreshing(from: drive)
+            changed = true
+        }
+        if changed {
+            RememberedDriveStore.save(rememberedDrives)
+        }
     }
 
     private func availableCapacity(at url: URL) -> Int64? {
@@ -948,6 +1023,71 @@ final class DriveStore {
                 continuation.resume(throwing: error)
             }
         }
+    }
+}
+
+struct PreviewFolder: Identifiable {
+    let path: String
+    let files: [PreviewFile]
+
+    var id: String { path }
+    var displayName: String {
+        let name = URL(fileURLWithPath: path).lastPathComponent
+        return name.isEmpty || name == "/" ? "Source root" : name
+    }
+}
+
+struct RememberedDrive: Identifiable, Codable, Hashable {
+    let identity: String
+    var name: String
+    var filesystem: String?
+    var sizeBytes: Int64?
+    let firstSeen: Date
+    var lastSeen: Date
+
+    var id: String { identity }
+
+    init(drive: Drive) {
+        identity = drive.id
+        name = drive.name
+        filesystem = drive.filesystem
+        sizeBytes = drive.sizeBytes
+        firstSeen = Date()
+        lastSeen = Date()
+    }
+
+    func refreshing(from drive: Drive) -> RememberedDrive {
+        RememberedDrive(
+            identity: identity,
+            name: drive.name,
+            filesystem: drive.filesystem,
+            sizeBytes: drive.sizeBytes,
+            firstSeen: firstSeen,
+            lastSeen: Date()
+        )
+    }
+
+    private init(identity: String, name: String, filesystem: String?, sizeBytes: Int64?, firstSeen: Date, lastSeen: Date) {
+        self.identity = identity
+        self.name = name
+        self.filesystem = filesystem
+        self.sizeBytes = sizeBytes
+        self.firstSeen = firstSeen
+        self.lastSeen = lastSeen
+    }
+}
+
+private enum RememberedDriveStore {
+    private static let storageKey = "rememberedDrives.v1"
+
+    static func load() -> [RememberedDrive] {
+        guard let data = UserDefaults.standard.data(forKey: storageKey) else { return [] }
+        return (try? JSONDecoder().decode([RememberedDrive].self, from: data)) ?? []
+    }
+
+    static func save(_ drives: [RememberedDrive]) {
+        guard let data = try? JSONEncoder().encode(drives) else { return }
+        UserDefaults.standard.set(data, forKey: storageKey)
     }
 }
 

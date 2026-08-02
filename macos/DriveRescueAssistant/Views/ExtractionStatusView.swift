@@ -15,7 +15,7 @@ struct PreviewSelectionView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Select All") {
+                    Button("Select Visible") {
                         store.selectAllPreviewFiles()
                     }
                     .disabled(store.isExtractionActive)
@@ -25,37 +25,61 @@ struct PreviewSelectionView: View {
                     .disabled(store.isExtractionActive || store.selectedPreviewPaths.isEmpty)
                 }
 
+                TextField("Search files", text: $store.previewSearchQuery)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(store.isExtractionActive)
+
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
-                        ForEach(store.previewFiles) { file in
-                            Toggle(
-                                isOn: Binding(
-                                    get: { store.selectedPreviewPaths.contains(file.path) },
-                                    set: { store.setPreviewFile(file.path, selected: $0) }
-                                )
-                            ) {
-                                HStack(spacing: 12) {
-                                    Text(file.path)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                    Spacer()
-                                    Label(file.statusLabel, systemImage: file.statusSystemImage)
-                                        .font(.caption)
-                                        .foregroundStyle(
-                                            file.status == "already_recovered" ? .green : .secondary
+                        ForEach(store.previewFolders) { folder in
+                            DisclosureGroup {
+                                ForEach(folder.files) { file in
+                                    Toggle(
+                                        isOn: Binding(
+                                            get: { store.selectedPreviewPaths.contains(file.path) },
+                                            set: { store.setPreviewFile(file.path, selected: $0) }
                                         )
-                                        .fixedSize()
-                                    Text(ByteFormatter.string(file.sizeBytes))
-                                        .foregroundStyle(.secondary)
-                                        .monospacedDigit()
+                                    ) {
+                                        HStack(spacing: 12) {
+                                            Text(URL(fileURLWithPath: file.path).lastPathComponent)
+                                                .lineLimit(1)
+                                                .truncationMode(.middle)
+                                            Spacer()
+                                            Label(file.statusLabel, systemImage: file.statusSystemImage)
+                                                .font(.caption)
+                                                .foregroundStyle(file.status == "already_recovered" ? .green : .secondary)
+                                                .fixedSize()
+                                            Text(ByteFormatter.string(file.sizeBytes))
+                                                .foregroundStyle(.secondary)
+                                                .monospacedDigit()
+                                        }
+                                    }
+                                    .toggleStyle(.checkbox)
+                                    .disabled(store.isExtractionActive)
                                 }
                             }
-                            .toggleStyle(.checkbox)
-                            .disabled(store.isExtractionActive)
-                            .accessibilityLabel(file.path)
-                            .accessibilityValue(
-                                "\(file.statusLabel), \(ByteFormatter.string(file.sizeBytes))"
-                            )
+                            label: {
+                                HStack(spacing: 8) {
+                                    Toggle("", isOn: Binding(
+                                        get: { store.isPreviewFolderSelected(folder) },
+                                        set: { store.setPreviewFolder(folder, selected: $0) }
+                                    ))
+                                    .toggleStyle(.checkbox)
+                                    .labelsHidden()
+                                    .disabled(store.isExtractionActive)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(folder.displayName).fontWeight(.medium)
+                                        Text("\(folder.files.count) files")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                        if store.previewFolders.isEmpty {
+                            Text("No previewed files match this search.")
+                                .foregroundStyle(.secondary)
+                                .padding(.vertical, 8)
                         }
                     }
                     .padding(.vertical, 2)

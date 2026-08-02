@@ -138,24 +138,23 @@ Exit criteria:
 - Microsoft Store package passes Partner Center package validation.
 - Store builds do not request administrator or root access.
 
-## v0.7.0: Cross-Platform Hardening
+## v0.7.0: Selective Transfer and My Drives Foundation
 
-Goal: make supported behavior consistent and diagnosable on clean machines.
+Goal: make content selection understandable while preserving the source-first,
+read-only safety model.
 
-- Normalize error codes and plain-language recovery guidance across platforms.
-- Add safe diagnostic export with app, OS, filesystem, and operation metadata.
-- Add automatic source-disconnection detection and reconnection guidance in
-  each desktop interface.
-- Test long paths, Unicode names, permissions, sparse files, and large files.
-- Add deterministic integration tests for APFS, HFS+, exFAT, FAT32, and
-  NTFS-readable scenarios where each operating system supports them.
-- Add package startup and extraction smoke tests to release automation.
+- Group previewed files by folder, with search, folder selection, and selected-size totals.
+- Keep individual file selection and direct source-to-destination copying on macOS, Windows, and Linux.
+- Correctly distinguish a confirmed filesystem from an unmounted partition type.
+- Explain when an unmounted Linux or NAS partition needs a compatible read-only environment.
+- Add opt-in **Remember This Drive** on macOS. It stores only local drive metadata, never file contents or reports; a drive without a stable OS identity is never guessed after reconnection.
+- Retain plain-language disconnection and destination safety guidance.
 
 Exit criteria:
 
-- Equivalent jobs produce equivalent reports on macOS, Windows, and Linux.
-- Diagnostic exports exclude recovered contents and require explicit user action.
-- Clean-machine smoke tests pass for every supported package.
+- A tester can find wanted content by folder or search, see the selected total, and copy only that selection.
+- An unmounted partition is never represented as a confirmed filesystem merely from its partition type.
+- Remembered-drive data remains local and can be removed from the app.
 
 ## v0.8.0: Release Experience
 

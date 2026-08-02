@@ -25,6 +25,33 @@ struct SidebarView: View {
                     }
                 }
             }
+
+            if !store.rememberedDrives.isEmpty {
+                Section("My Drives") {
+                    ForEach(store.rememberedDrives) { drive in
+                        Button {
+                            store.selectRememberedDrive(drive)
+                        } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(drive.name).lineLimit(1)
+                                    Text("\(drive.filesystem?.uppercased() ?? "Format unknown") • \(ByteFormatter.string(drive.sizeBytes))")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            } icon: {
+                                Image(systemName: "externaldrive.badge.checkmark")
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Forget This Drive", role: .destructive) {
+                                store.forgetDrive(drive)
+                            }
+                        }
+                    }
+                }
+            }
         }
         .listStyle(.sidebar)
         .onChange(of: store.selectedDriveID) { _, driveID in
