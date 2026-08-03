@@ -11,7 +11,7 @@ BUILT_APP="$DERIVED_DATA/Build/Products/Release/$APP_NAME.app"
 DIST_DIR="$ROOT_DIR/dist/macos"
 STAGED_APP="$DIST_DIR/$APP_NAME.app"
 ZIP_PATH="$DIST_DIR/$APP_NAME-macOS.zip"
-ENGINE_PATH="$ROOT_DIR/build/macos-engine/dist/DriveRescueEngine"
+ENGINE_BUNDLE="$ROOT_DIR/build/macos-engine/dist/DriveRescueEngine"
 
 rm -rf "$DERIVED_DATA" "$DIST_DIR"
 mkdir -p "$DIST_DIR"
@@ -32,18 +32,24 @@ xcodebuild \
 
 ditto "$BUILT_APP" "$STAGED_APP"
 mkdir -p "$STAGED_APP/Contents/Resources"
-ditto "$ENGINE_PATH" "$STAGED_APP/Contents/Resources/DriveRescueEngine"
+ditto "$ENGINE_BUNDLE" "$STAGED_APP/Contents/Resources/DriveRescueEngine"
 
 # Finder and downloaded-source metadata can invalidate a signature after the
 # bundle is archived. Remove it before applying the final Developer ID seal.
 /usr/bin/xattr -cr "$STAGED_APP"
 
-/usr/bin/codesign \
-  --force \
-  --sign "$SIGNING_IDENTITY" \
-  --options runtime \
-  --timestamp \
-  "$STAGED_APP/Contents/Resources/DriveRescueEngine"
+# PyInstaller's on-disk bundle includes the Python framework and any dynamic
+# libraries it maps at launch. Sign every nested Mach-O before sealing the app.
+while IFS= read -r -d '' embedded_file; do
+  if /usr/bin/file -b "$embedded_file" | /usr/bin/grep -q 'Mach-O'; then
+    /usr/bin/codesign \
+      --force \
+      --sign "$SIGNING_IDENTITY" \
+      --options runtime \
+      --timestamp \
+      "$embedded_file"
+  fi
+done < <(/usr/bin/find "$STAGED_APP/Contents/Resources/DriveRescueEngine" -type f -print0)
 
 /usr/bin/codesign \
   --force \

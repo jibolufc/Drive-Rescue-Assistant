@@ -11,7 +11,7 @@ DIST_DIR="$ROOT_DIR/dist/friend-test"
 STAGING_DIR="$DIST_DIR/$PACKAGE_NAME"
 PACKAGED_APP="$STAGING_DIR/$APP_NAME.app"
 ZIP_PATH="$DIST_DIR/$PACKAGE_NAME.zip"
-ENGINE_PATH="$ROOT_DIR/build/macos-engine/dist/DriveRescueEngine"
+ENGINE_BUNDLE="$ROOT_DIR/build/macos-engine/dist/DriveRescueEngine"
 
 rm -rf "$DERIVED_DATA" "$STAGING_DIR" "$ZIP_PATH"
 mkdir -p "$STAGING_DIR"
@@ -32,15 +32,24 @@ xcodebuild \
 
 ditto "$BUILT_APP" "$PACKAGED_APP"
 mkdir -p "$PACKAGED_APP/Contents/Resources"
-ditto "$ENGINE_PATH" "$PACKAGED_APP/Contents/Resources/DriveRescueEngine"
+ditto "$ENGINE_BUNDLE" "$PACKAGED_APP/Contents/Resources/DriveRescueEngine"
 ditto "$ROOT_DIR/docs/FRIEND_TEST_GUIDE.md" "$STAGING_DIR/FRIEND_TEST_GUIDE.md"
 ditto "$ROOT_DIR/docs/V0.9_RELEASE_CANDIDATE_CHECKLIST.md" "$STAGING_DIR/V0.9_RELEASE_CANDIDATE_CHECKLIST.md"
 
-# Sign only after every bundled helper resource is in place. This prevents
-# Gatekeeper from treating the downloaded app as a damaged, modified bundle.
+# Sign every nested engine binary before sealing the test app. The on-disk
+# runtime avoids macOS rejecting a one-file helper's temporary Python library.
+while IFS= read -r -d '' embedded_file; do
+  if /usr/bin/file -b "$embedded_file" | /usr/bin/grep -q 'Mach-O'; then
+    /usr/bin/codesign \
+      --force \
+      --sign - \
+      --timestamp=none \
+      "$embedded_file"
+  fi
+done < <(/usr/bin/find "$PACKAGED_APP/Contents/Resources/DriveRescueEngine" -type f -print0)
+
 /usr/bin/codesign \
   --force \
-  --deep \
   --sign - \
   --timestamp=none \
   "$PACKAGED_APP"

@@ -194,7 +194,9 @@ struct DriveRescueCLI {
 
     private func command(for pythonArguments: [String]) throws -> (executableURL: URL, arguments: [String]) {
         if let resourceURL = Bundle.main.resourceURL {
-            let helperURL = resourceURL.appendingPathComponent("DriveRescueEngine")
+            let helperURL = resourceURL
+                .appendingPathComponent("DriveRescueEngine")
+                .appendingPathComponent("DriveRescueEngine")
             if FileManager.default.isExecutableFile(atPath: helperURL.path) {
                 let helperArguments = Array(pythonArguments.dropFirst(2))
                 return (helperURL, helperArguments)

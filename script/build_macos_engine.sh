@@ -5,7 +5,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_ROOT="$ROOT_DIR/build/macos-engine"
 VENV_DIR="$BUILD_ROOT/venv"
 DIST_DIR="$BUILD_ROOT/dist"
-ENGINE_PATH="$DIST_DIR/DriveRescueEngine"
+ENGINE_BUNDLE="$DIST_DIR/DriveRescueEngine"
+ENGINE_PATH="$ENGINE_BUNDLE/DriveRescueEngine"
 PYTHON_BUILD="${PYTHON_BUILD:-/Library/Frameworks/Python.framework/Versions/3.12/bin/python3}"
 
 if [[ ! -x "$PYTHON_BUILD" ]]; then
@@ -27,7 +28,6 @@ rm -rf "$DIST_DIR" "$BUILD_ROOT/work" "$BUILD_ROOT/DriveRescueEngine.spec"
 "$VENV_DIR/bin/python" -m PyInstaller \
   --noconfirm \
   --clean \
-  --onefile \
   --target-arch universal2 \
   --name DriveRescueEngine \
   --paths "$ROOT_DIR/src" \
