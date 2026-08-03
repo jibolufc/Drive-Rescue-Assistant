@@ -7,10 +7,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from drive_rescue.cli import command_extract
+from drive_rescue.cli import command_extract, main
 
 
 class CLIExtractionTests(unittest.TestCase):
+    def test_version_reports_the_release_version(self):
+        stdout = io.StringIO()
+        with redirect_stdout(stdout), self.assertRaises(SystemExit) as context:
+            main(["--version"])
+
+        self.assertEqual(context.exception.code, 0)
+        self.assertEqual(stdout.getvalue().strip(), "drive-rescue 0.8.0")
+
     def test_macos_permission_failure_emits_full_disk_access_guidance_without_report(self):
         with TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

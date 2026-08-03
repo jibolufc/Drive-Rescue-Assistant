@@ -14,9 +14,9 @@ Drive Rescue Assistant should grow through three clear capability levels instead
 
 The simple workflow remains the default even after advanced editions exist.
 
-## Current Position: v0.6 Direct Transfer Beta
+## Current Position: v0.8 Release Experience Beta
 
-Status: v0.6 implementation is ready for owner testing. Direct two-drive,
+Status: v0.8 implementation is ready for owner testing. Direct two-drive,
 clean-machine, App Sandbox runtime, and Partner Center validation remain
 required before the milestone exit criteria are complete.
 
@@ -50,6 +50,10 @@ Implemented:
 - Destination format, capacity, and writable-state confirmation.
 - Same-storage-device safety warning.
 - Separate Xcode Store configuration and v0.6 Microsoft Store package line.
+- Folder selection, selected-size totals, and remembered-drive metadata.
+- My Drives comparison with deliberately conservative possible-overlap wording.
+- Local drive-inventory export without filenames, paths, hashes, or contents.
+- About, version, privacy, licence, and opt-in support surfaces.
 
 Not yet public-release ready:
 

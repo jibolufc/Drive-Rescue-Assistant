@@ -8,6 +8,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
+from . import __version__
 from .core.extractor import (
     DestinationCompatibilityError,
     DestinationDisconnectedError,
@@ -40,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="drive-rescue", description="Scan and extract readable files from external drives.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command")
 
     scan = sub.add_parser("scan", help="List mounted drives detected on this OS.")

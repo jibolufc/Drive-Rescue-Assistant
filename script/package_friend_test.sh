@@ -34,7 +34,7 @@ ditto "$BUILT_APP" "$PACKAGED_APP"
 mkdir -p "$PACKAGED_APP/Contents/Resources"
 ditto "$ENGINE_PATH" "$PACKAGED_APP/Contents/Resources/DriveRescueEngine"
 ditto "$ROOT_DIR/docs/FRIEND_TEST_GUIDE.md" "$STAGING_DIR/FRIEND_TEST_GUIDE.md"
-ditto "$ROOT_DIR/docs/V0.7_TEST_CHECKLIST.md" "$STAGING_DIR/V0.7_TEST_CHECKLIST.md"
+ditto "$ROOT_DIR/docs/V0.8_TEST_CHECKLIST.md" "$STAGING_DIR/V0.8_TEST_CHECKLIST.md"
 
 # Sign only after every bundled helper resource is in place. This prevents
 # Gatekeeper from treating the downloaded app as a damaged, modified bundle.
@@ -49,7 +49,7 @@ ditto "$ROOT_DIR/docs/V0.7_TEST_CHECKLIST.md" "$STAGING_DIR/V0.7_TEST_CHECKLIST.
 cat > "$STAGING_DIR/README.txt" <<'EOF'
 Drive Rescue Assistant - Friend Test Build
 
-Open FRIEND_TEST_GUIDE.md first, then use V0.7_TEST_CHECKLIST.md.
+Open FRIEND_TEST_GUIDE.md first, then use V0.8_TEST_CHECKLIST.md.
 
 If macOS blocks the app because it is not yet notarized:
 right-click DriveRescueAssistant.app, choose Open, then confirm.

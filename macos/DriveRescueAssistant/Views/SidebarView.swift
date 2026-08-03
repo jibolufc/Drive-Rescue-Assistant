@@ -16,8 +16,16 @@ struct SidebarView: View {
 
             Section("Connected Drives") {
                 if store.drives.isEmpty {
-                    Text("No external drives detected")
-                        .foregroundStyle(.secondary)
+                    if store.sourceLooksExternal, let sourceName = store.sourceVolumeName {
+                        Label("Selected source: \(sourceName)", systemImage: "externaldrive.badge.checkmark")
+                            .foregroundStyle(.green)
+                        Text("No other external drives detected. Refresh after connecting another drive.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("No external drives detected")
+                            .foregroundStyle(.secondary)
+                    }
                 } else {
                     ForEach(store.drives) { drive in
                         DriveRow(drive: drive)

@@ -25,7 +25,7 @@ It is designed to be careful:
 
 If macOS says the app is damaged, delete that copy and download the latest package again. Do not move it to the Bin until you have confirmed you downloaded the latest replacement build.
 
-The v0.5 Mac package includes its extraction engine and does not require Python
+The v0.8 Mac package includes its extraction engine and does not require Python
 to be installed separately.
 
 ## How To Open On Windows
@@ -71,6 +71,20 @@ copy.
 After a preview, compare the planned size with the free space on the
 destination. After copying, open the local report and confirm its totals match
 what you selected.
+
+### My Drives (Mac)
+
+Choose **Remember This Drive** only for a drive you want the app to remember on
+this Mac. The My Drives tab records drive-level details and optional preview
+totals locally. It does not upload an inventory or declare files to be
+duplicates. Any **Possible overlap** message is only a metadata clue.
+
+### Support and Privacy
+
+Use the toolbar `i` button on Mac, or the `Help` menu on Windows and Linux, to
+read the in-app privacy summary and open support. The support action opens a
+browser only. It does not attach any report, diagnostic, filename, path, or
+drive information automatically.
 
 ## What Feedback To Send
 

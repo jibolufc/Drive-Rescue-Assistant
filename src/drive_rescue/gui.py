@@ -74,6 +74,7 @@ class DriveRescueDesktop(tk.Tk):
 
         self._configure_style()
         self._build_ui()
+        self._build_menu()
         self.after(100, self._poll_worker)
         self.refresh_drives()
 
@@ -104,6 +105,42 @@ class DriveRescueDesktop(tk.Tk):
         style.configure("Section.TLabel", font=("TkDefaultFont", 11, "bold"))
         style.configure("Muted.TLabel", foreground="#666666")
         style.configure("Primary.TButton", padding=(14, 8))
+
+    def _build_menu(self) -> None:
+        menu_bar = tk.Menu(self)
+        help_menu = tk.Menu(menu_bar, tearoff=False)
+        help_menu.add_command(label="About Drive Rescue Assistant", command=self.show_about)
+        help_menu.add_command(label="Privacy", command=self.show_privacy)
+        help_menu.add_separator()
+        help_menu.add_command(label="Support and Tester Feedback", command=self.open_support)
+        menu_bar.add_cascade(label="Help", menu=help_menu)
+        self.configure(menu=menu_bar)
+
+    def show_about(self) -> None:
+        messagebox.showinfo(
+            "About Drive Rescue Assistant",
+            "Drive Rescue Assistant v0.8.0\n\n"
+            "Preview readable files and copy what you select to a separate destination. "
+            "The source is not modified by the normal rescue workflow.\n\n"
+            "MIT License. This app does not guarantee recovery from damaged, deleted, "
+            "or encrypted drives.",
+        )
+
+    def show_privacy(self) -> None:
+        messagebox.showinfo(
+            "Privacy",
+            "Drive Rescue Assistant runs locally. It does not upload file contents, names, "
+            "paths, reports, or drive details. Reports and Safe Diagnostics are shared only "
+            "when you choose to export or attach them.",
+        )
+
+    def open_support(self) -> None:
+        messagebox.showinfo(
+            "Support and Tester Feedback",
+            "Support will open in your browser. No drive data, report, or diagnostic is sent automatically. "
+            "Attach a Safe Diagnostic only if you choose to share it.",
+        )
+        webbrowser.open("https://github.com/jibolufc/Drive-Rescue-Assistant/issues/new/choose")
 
     def _build_ui(self) -> None:
         self.columnconfigure(1, weight=1)
