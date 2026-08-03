@@ -121,7 +121,7 @@ To create a Mac package that can be uploaded to a GitHub Release:
 
 The package is written to `dist/friend-test/DriveRescueAssistant-mac-friend-test.zip`. Include `docs/FRIEND_TEST_GUIDE.md` and `docs/GITHUB_RELEASE_TESTING.md` when preparing a test release.
 
-Windows and Linux friend-test packages are built automatically by `.github/workflows/desktop-release.yml`. Push a version tag such as `v0.4.0` to create a GitHub Release containing:
+Windows and Linux friend-test packages are built automatically by `.github/workflows/desktop-release.yml`. Push a version tag such as `v0.7.0-beta` to create a GitHub Release containing:
 
 - `DriveRescueAssistant-windows-x64.zip`
 - `DriveRescueAssistant-linux-x64.tar.gz`
