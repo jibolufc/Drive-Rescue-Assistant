@@ -53,7 +53,6 @@ ditto "$ENGINE_PATH" "$STAGED_APP/Contents/Resources/DriveRescueEngine"
   "$STAGED_APP"
 
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$STAGED_APP"
-/usr/sbin/spctl --assess --type execute --verbose=2 "$STAGED_APP" || true
 
 /usr/bin/ditto \
   -c \
@@ -68,7 +67,12 @@ if [[ -n "$NOTARY_PROFILE" ]]; then
     --keychain-profile "$NOTARY_PROFILE" \
     --wait
   xcrun stapler staple "$STAGED_APP"
+  # macOS can attach Finder provenance while stapling. It is not part of the
+  # signed bundle, so clear it before the final strict signature assessment.
+  /usr/bin/xattr -cr "$STAGED_APP"
   xcrun stapler validate "$STAGED_APP"
+  /usr/bin/codesign --verify --deep --strict --verbose=2 "$STAGED_APP"
+  /usr/sbin/spctl --assess --type execute --verbose=2 "$STAGED_APP"
 
   rm -f "$ZIP_PATH"
   /usr/bin/ditto \
@@ -81,6 +85,7 @@ if [[ -n "$NOTARY_PROFILE" ]]; then
 else
   printf '\nSigned package created without notarization.\n'
   printf 'Set NOTARY_PROFILE after storing Apple credentials to notarize it.\n'
+  printf 'Do not distribute this package as a trusted public Mac release.\n'
 fi
 
 printf '\nPackage: %s\n' "$ZIP_PATH"

@@ -14,9 +14,9 @@ Drive Rescue Assistant should grow through three clear capability levels instead
 
 The simple workflow remains the default even after advanced editions exist.
 
-## Current Position: v0.8 Release Experience Beta
+## Current Position: v0.9 Public Release Candidate Preparation
 
-Status: v0.8 implementation is ready for owner testing. Direct two-drive,
+Status: v0.9 release engineering is in progress. Direct two-drive,
 clean-machine, App Sandbox runtime, and Partner Center validation remain
 required before the milestone exit criteria are complete.
 

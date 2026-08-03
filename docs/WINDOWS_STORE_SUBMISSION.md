@@ -7,7 +7,7 @@
 - Publisher: `CN=AC772371-FB65-4313-A8AB-41D0B9D11E49`
 - Publisher display name: `ASFCoker`
 - Store ID: `9PH7LLDS2V78`
-- Current package line: `0.6.x.0`
+- Current package line: `0.9.x.0`
 
 These values are public package identity metadata, not account credentials.
 

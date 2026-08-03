@@ -119,7 +119,7 @@ class DriveRescueDesktop(tk.Tk):
     def show_about(self) -> None:
         messagebox.showinfo(
             "About Drive Rescue Assistant",
-            "Drive Rescue Assistant v0.8.0\n\n"
+            "Drive Rescue Assistant v0.9.0\n\n"
             "Preview readable files and copy what you select to a separate destination. "
             "The source is not modified by the normal rescue workflow.\n\n"
             "MIT License. This app does not guarantee recovery from damaged, deleted, "

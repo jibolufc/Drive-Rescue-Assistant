@@ -5,7 +5,7 @@ struct ProductInformationView: View {
     @Bindable var store: DriveStore
 
     private var version: String {
-        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.8"
+        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.9"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         return build.isEmpty ? shortVersion : "\(shortVersion) (\(build))"
     }

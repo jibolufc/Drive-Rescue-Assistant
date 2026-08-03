@@ -10,16 +10,16 @@ Mac friend-test package:
 DriveRescueAssistant-mac-friend-test.zip
 ```
 
-Future Windows friend-test package:
+Windows friend-test package:
 
 ```text
-DriveRescueAssistant-windows-friend-test.zip
+DriveRescueAssistant-windows-x64.zip
 ```
 
 ## Recommended Release Title
 
 ```text
-Drive Rescue Assistant v0.1.0 Friend Test
+Drive Rescue Assistant v0.9.0 Release Candidate Test
 ```
 
 ## Recommended Release Notes
@@ -43,9 +43,9 @@ Safety:
 
 Known limits:
 
-- This Mac build is not yet App Store notarized.
+- The direct Mac package must be notarized before it is shared as a trusted public release.
 - macOS may ask you to right-click and choose Open.
-- This early build may require Python 3 on the tester's Mac.
+- Packaged builds do not require Python on the tester's Mac.
 ```
 
 ## Public vs Private Repo

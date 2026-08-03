@@ -17,7 +17,7 @@ class CLIExtractionTests(unittest.TestCase):
             main(["--version"])
 
         self.assertEqual(context.exception.code, 0)
-        self.assertEqual(stdout.getvalue().strip(), "drive-rescue 0.8.0")
+        self.assertEqual(stdout.getvalue().strip(), "drive-rescue 0.9.0")
 
     def test_macos_permission_failure_emits_full_disk_access_guidance_without_report(self):
         with TemporaryDirectory() as tmp:
