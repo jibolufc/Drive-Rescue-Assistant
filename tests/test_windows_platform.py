@@ -25,7 +25,10 @@ class WindowsPlatformTests(unittest.TestCase):
         self.assertEqual(len(drives), 1)
         self.assertEqual(str(drives[0].mount_path), "D:\\")
         self.assertEqual(command.call_args.kwargs["timeout"], 15)
-        self.assertEqual(command.call_args.kwargs["creationflags"], 0)
+        self.assertEqual(
+            command.call_args.kwargs["creationflags"],
+            getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
 
     def test_scan_drives_returns_no_drives_when_volume_query_times_out(self):
         with patch(
