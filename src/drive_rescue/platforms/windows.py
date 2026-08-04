@@ -17,9 +17,17 @@ def scan_drives() -> list[DriveInfo]:
         "Get-Volume | Select-Object DriveLetter,FileSystemLabel,FileSystem,Size,SizeRemaining,DriveType | ConvertTo-Json",
     ]
     try:
-        raw = subprocess.check_output(command, text=True, stderr=subprocess.DEVNULL)
+        raw = subprocess.check_output(
+            command,
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=15,
+            # A windowed desktop build must not flash a PowerShell/Terminal window
+            # merely to enumerate mounted volumes.
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
         payload = json.loads(raw)
-    except (OSError, subprocess.CalledProcessError, json.JSONDecodeError):
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired, json.JSONDecodeError):
         return []
 
     if isinstance(payload, dict):
