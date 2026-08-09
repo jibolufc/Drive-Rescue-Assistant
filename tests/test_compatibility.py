@@ -1,8 +1,10 @@
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from drive_rescue.core.compatibility import (
     FAT32_MAX_FILE_BYTES,
+    detect_filesystem,
     inspect_destination_compatibility,
     normalize_filesystem,
 )
@@ -54,6 +56,17 @@ class DestinationCompatibilityTests(unittest.TestCase):
         )
 
         self.assertTrue(result.warnings)
+
+    def test_windows_filesystem_detection_uses_the_native_windows_adapter(self):
+        with (
+            patch("drive_rescue.core.compatibility.platform.system", return_value="Windows"),
+            patch(
+                "drive_rescue.platforms.windows.filesystem_for_path",
+                return_value="NTFS",
+            ) as filesystem_for_path,
+        ):
+            self.assertEqual(detect_filesystem(Path("D:/recovered")), "NTFS")
+        filesystem_for_path.assert_called_once()
 
 
 if __name__ == "__main__":

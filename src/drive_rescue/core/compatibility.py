@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import platform
 import plistlib
 import subprocess
@@ -124,22 +123,12 @@ def detect_filesystem(path: Path) -> str | None:
             )
             return output.strip() or None
         if system == "windows":
-            drive = candidate.drive.rstrip(":\\/")
-            if not drive:
-                return None
-            command = [
-                "powershell",
-                "-NoProfile",
-                "-Command",
-                (
-                    f"Get-Volume -DriveLetter '{drive}' | "
-                    "Select-Object -ExpandProperty FileSystem | ConvertTo-Json"
-                ),
-            ]
-            output = subprocess.check_output(command, text=True, stderr=subprocess.DEVNULL)
-            value = json.loads(output)
-            return value if isinstance(value, str) else None
-    except (OSError, subprocess.CalledProcessError, plistlib.InvalidFileException, json.JSONDecodeError):
+            # This must stay shell-free: PowerShell can open a visible console in
+            # packaged desktop builds and makes the picker appear to freeze.
+            from drive_rescue.platforms.windows import filesystem_for_path
+
+            return filesystem_for_path(candidate)
+    except (OSError, subprocess.CalledProcessError, plistlib.InvalidFileException):
         return None
     return None
 
