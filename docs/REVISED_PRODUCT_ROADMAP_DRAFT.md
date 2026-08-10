@@ -1,7 +1,7 @@
 # Drive Rescue Assistant Revised Product Roadmap
 
 **Draft for owner review**  
-**Date:** 1 August 2026  
+**Date:** 10 August 2026
 **Status:** Not approved for implementation
 
 ## 1. Proposed Product Direction
@@ -57,6 +57,9 @@ recovery, and forensic tools remain separate later product levels.
 - Present a folder tree with files beneath it.
 - Allow whole folders, individual files, or file groups to be selected.
 - Include Documents, Photos, Videos, Audio, Archives, and All Files filters.
+- Include a basic filename and folder-path search to narrow the current
+  readable preview. This is not a document-content search and does not make an
+  unreadable, unmounted, encrypted, or unsupported source searchable.
 - Show readable, inaccessible, already recovered, conflicting, and unsupported
   items distinctly.
 - Show the selected file count and estimated copy size before starting.
@@ -245,7 +248,26 @@ Excluded:
 - Encryption bypass.
 - Automatic safe-to-wipe decisions or guaranteed recovery claims.
 
-### v1.1.0 - Backup Explorer
+### v1.1.0 - Personal Search and Backup Explorer
+
+**Goal:** Help people find readable files when they remember only part of a
+file or folder name, while making older mounted backups easier to browse.
+
+- Add **Find by name** to the Personal/Backup Explorer preview. It uses a
+  case-insensitive contains match: `report` can match `Final Report.pdf` and
+  `report-2025.docx`.
+- Search readable file and folder names only, and let users select matching
+  results before copying them through the ordinary safe-rescue workflow.
+- Combine name matching with existing file-type filters plus date, extension,
+  and file-size refinements when available.
+- Show result path, type, size, and modified date so similar names are easy to
+  identify.
+- Process names and metadata locally; never upload filenames, paths, or file
+  contents.
+- Keep document-content search out of this version. Any later opt-in search
+  inside supported document formats requires format-by-format testing, local
+  privacy rules, and performance limits. It must not be described as a way to
+  read damaged, encrypted, or inaccessible files.
 
 - Browse readable mounted Time Machine and other supported backup layouts.
 - Select files across available snapshots where the operating system permits.

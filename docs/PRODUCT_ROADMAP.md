@@ -1,6 +1,6 @@
 # Drive Rescue Assistant Product Roadmap
 
-Last reviewed: 1 August 2026
+Last reviewed: 10 August 2026
 
 ## Product Lines
 
@@ -147,7 +147,11 @@ Exit criteria:
 Goal: make content selection understandable while preserving the source-first,
 read-only safety model.
 
-- Group previewed files by folder, with search, folder selection, and selected-size totals.
+- Group previewed files by folder, with basic filename and folder-path search,
+  folder selection, and selected-size totals.
+- Treat this first search as a quick way to narrow an already readable preview;
+  it does not search inside document contents or imply that an unmounted,
+  encrypted, damaged, or unsupported source is readable.
 - Keep individual file selection and direct source-to-destination copying on macOS, Windows, and Linux.
 - Correctly distinguish a confirmed filesystem from an unmounted partition type.
 - Explain when an unmounted Linux or NAS partition needs a compatible read-only environment.
@@ -223,10 +227,23 @@ Explicitly excluded:
 - Encryption bypass.
 - Guaranteed recovery claims.
 
-## v1.1.0: Backup Explorer
+## v1.1.0: Personal Search and Backup Explorer
 
-Goal: make old backup media easier to understand and browse.
+Goal: make old backup media easier to understand and browse, and help a person
+find readable files when they remember only part of a name.
 
+- Add a clear **Find by name** control in the readable-file preview. It performs
+  a case-insensitive "contains" match: entering `report` can find names such as
+  `Final Report.pdf` or `report-2025.docx`.
+- Search readable file and folder names only, then allow the matching items to
+  be selected and copied using the normal no-source-write workflow.
+- Combine name matches with existing file-type filters, selected-size totals,
+  date, extension, and file-size refinements where the platform supplies that
+  metadata.
+- Show each result's path, type, size, and modified date so similarly named
+  files can be distinguished before copying.
+- Keep all matching and metadata processing local to the device. Do not upload
+  filenames, paths, or document contents.
 - Browse mounted Time Machine backup dates.
 - Select files across backup snapshots where macOS permits access.
 - Explain APFS and legacy HFS+ Time Machine layouts.
@@ -234,7 +251,12 @@ Goal: make old backup media easier to understand and browse.
 - Export from a selected backup to a normal destination.
 - Preserve the no-source-write policy.
 
-This remains a readable-file workflow, not deleted-file recovery.
+This remains a readable-file workflow, not deleted-file recovery. Full-text
+search inside PDFs, Word documents, spreadsheets, email, or other file
+contents is explicitly deferred until a later, opt-in capability with
+format-by-format support, local indexing rules, performance testing, and clear
+privacy wording. It must never be presented as a way to read corrupted,
+encrypted, or otherwise inaccessible files.
 
 ## v2.0.0: Advanced Recovery - Image First
 
