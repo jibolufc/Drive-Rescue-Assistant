@@ -4,6 +4,7 @@ import queue
 import os
 import platform
 import shutil
+import subprocess
 import sys
 import threading
 import tkinter as tk
@@ -46,6 +47,56 @@ def drive_list_label(drive: DriveInfo) -> str:
     detail = str(drive.mount_path) if drive.mount_path else "Not mounted"
     kind = "External" if drive.is_external or drive.is_removable else "Internal"
     return f"{kind}: {drive.name}  -  {detail}"
+
+
+def choose_directory(title: str, parent: tk.Misc) -> str:
+    """Open a folder picker that is correctly attached to the desktop window."""
+    if platform.system() == "Linux":
+        choice = _choose_linux_directory(title)
+        if choice is not None:
+            return choice
+
+    return filedialog.askdirectory(
+        parent=parent,
+        title=title,
+        initialdir=str(Path.home()),
+        mustexist=True,
+    )
+
+
+def _choose_linux_directory(title: str) -> str | None:
+    """Use Mint's native folder chooser when Zenity is available.
+
+    ``None`` means Zenity is unavailable and lets the caller use Tk's picker.
+    An empty string is a normal cancel action and must not open a second dialog.
+    """
+    if shutil.which("zenity") is None:
+        return None
+
+    try:
+        result = subprocess.run(
+            [
+                "zenity",
+                "--file-selection",
+                "--directory",
+                "--title",
+                title,
+                "--filename",
+                f"{Path.home()}/",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+
+    if result.returncode == 0:
+        return result.stdout.strip()
+    if result.returncode == 1:
+        return ""
+    return None
 
 
 class DriveRescueDesktop(tk.Tk):
@@ -315,14 +366,18 @@ class DriveRescueDesktop(tk.Tk):
         self._clear_preview()
 
     def choose_source(self) -> None:
-        path = filedialog.askdirectory(title="Choose a source drive or folder")
+        self.status_var.set("Choose the mounted source folder in the folder picker.")
+        self.update_idletasks()
+        path = choose_directory("Choose a source drive or folder", self)
         if path:
             self.source_var.set(path)
             self.status_var.set("Source selected. Choose a destination, then preview.")
             self._clear_preview()
 
     def choose_destination(self) -> None:
-        path = filedialog.askdirectory(title="Choose an extraction destination")
+        self.status_var.set("Choose a writable destination folder in the folder picker.")
+        self.update_idletasks()
+        path = choose_directory("Choose an extraction destination", self)
         if path:
             self.destination_var.set(path)
             destination = Path(path)
