@@ -42,6 +42,12 @@ def format_bytes(value: int | None) -> str:
     return f"{value} B"
 
 
+def drive_list_label(drive: DriveInfo) -> str:
+    detail = str(drive.mount_path) if drive.mount_path else "Not mounted"
+    kind = "External" if drive.is_external or drive.is_removable else "Internal"
+    return f"{kind}: {drive.name}  -  {detail}"
+
+
 class DriveRescueDesktop(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
@@ -154,6 +160,14 @@ class DriveRescueDesktop(tk.Tk):
         self.drive_list = tk.Listbox(sidebar, width=28, height=18, exportselection=False)
         self.drive_list.grid(row=2, column=0, sticky="nsew")
         self.drive_list.bind("<<ListboxSelect>>", self._drive_selected)
+        self.drive_list.bind("<Double-Button-1>", self._use_selected_drive)
+        self.use_selected_drive_button = ttk.Button(
+            sidebar,
+            text="Use Selected as Source",
+            command=self._use_selected_drive,
+            state="disabled",
+        )
+        self.use_selected_drive_button.grid(row=3, column=0, sticky="ew", pady=(10, 0))
 
         content = ttk.Frame(self, padding=(28, 22))
         content.grid(row=0, column=1, sticky="nsew")
@@ -276,10 +290,20 @@ class DriveRescueDesktop(tk.Tk):
         return adapter.scan_drives() if hasattr(adapter, "scan_drives") else []
 
     def _drive_selected(self, _event: object = None) -> None:
+        # Some Linux/Tk themes update a Listbox selection after this virtual event.
+        # Deferring once keeps sidebar selection reliable across the desktop builds.
+        self.after_idle(self._apply_selected_drive)
+
+    def _use_selected_drive(self, _event: object = None) -> None:
+        self._apply_selected_drive()
+
+    def _apply_selected_drive(self) -> None:
         selection = self.drive_list.curselection()
         if not selection:
+            self.use_selected_drive_button.configure(state="disabled")
             return
         drive = self.drives[selection[0]]
+        self.use_selected_drive_button.configure(state="normal")
         if drive.mount_path is None:
             self.status_var.set("This drive is visible but not mounted. Mount it in the operating system first.")
             return
@@ -593,9 +617,9 @@ class DriveRescueDesktop(tk.Tk):
         if kind == "drives":
             self.drives = payload  # type: ignore[assignment]
             self.drive_list.delete(0, tk.END)
+            self.use_selected_drive_button.configure(state="disabled")
             for drive in self.drives:
-                detail = str(drive.mount_path) if drive.mount_path else "Not mounted"
-                self.drive_list.insert(tk.END, f"{drive.name}  -  {detail}")
+                self.drive_list.insert(tk.END, drive_list_label(drive))
             self.status_var.set(f"Found {len(self.drives)} mounted drive{'s' if len(self.drives) != 1 else ''}.")
         elif kind == "preview":
             self._show_preview(payload)  # type: ignore[arg-type]
