@@ -18,7 +18,7 @@ class DesktopDriveListTests(unittest.TestCase):
 
         self.assertEqual(
             drive_list_label(drive),
-            "External: USB DRIVE  -  /media/tester/USB DRIVE",
+            f"External: USB DRIVE  -  {drive.mount_path}",
         )
 
     def test_unmounted_drive_is_labelled_as_internal_when_not_removable(self):
