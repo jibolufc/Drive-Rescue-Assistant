@@ -25,6 +25,118 @@ jobs:
       - name: Run shared test suite
         run: PYTHONPATH=src python3 -m unittest discover -s tests -v
 
+  macos-release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: macos-tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install signed universal Python build runtime
+        run: |
+          PYTHON_PACKAGE="$RUNNER_TEMP/python-3.12.10-macos11.pkg"
+          PYTHON_BUILD="/Library/Frameworks/Python.framework/Versions/3.12/bin/python3"
+
+          curl --fail --location --silent --show-error \
+            --output "$PYTHON_PACKAGE" \
+            https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg
+          pkgutil --check-signature "$PYTHON_PACKAGE" \
+            | grep -F "Python Software Foundation"
+          sudo installer -pkg "$PYTHON_PACKAGE" -target /
+
+          test -x "$PYTHON_BUILD"
+          file "$PYTHON_BUILD" | grep -F "x86_64"
+          file "$PYTHON_BUILD" | grep -F "arm64"
+          echo "PYTHON_BUILD=$PYTHON_BUILD" >> "$GITHUB_ENV"
+
+      - name: Require Mac release credentials
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          : "${MACOS_CERTIFICATE_P12:?MACOS_CERTIFICATE_P12 is required}"
+          : "${MACOS_CERTIFICATE_PASSWORD:?MACOS_CERTIFICATE_PASSWORD is required}"
+          : "${MACOS_KEYCHAIN_PASSWORD:?MACOS_KEYCHAIN_PASSWORD is required}"
+          : "${APP_STORE_CONNECT_API_KEY_P8:?APP_STORE_CONNECT_API_KEY_P8 is required}"
+          : "${APP_STORE_CONNECT_KEY_ID:?APP_STORE_CONNECT_KEY_ID is required}"
+          : "${APP_STORE_CONNECT_ISSUER_ID:?APP_STORE_CONNECT_ISSUER_ID is required}"
+
+      - name: Import Developer ID certificate and notarization key
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          CERTIFICATE_PATH="$RUNNER_TEMP/developer-id.p12"
+          API_KEY_PATH="$RUNNER_TEMP/AuthKey_${APP_STORE_CONNECT_KEY_ID}.p8"
+          KEYCHAIN_PATH="$RUNNER_TEMP/drive-rescue-ci.keychain-db"
+
+          echo "CI_KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          echo "NOTARY_KEYCHAIN=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+
+          printf '%s' "$MACOS_CERTIFICATE_P12" | /usr/bin/base64 -D > "$CERTIFICATE_PATH"
+          printf '%s' "$APP_STORE_CONNECT_API_KEY_P8" | /usr/bin/base64 -D > "$API_KEY_PATH"
+
+          security create-keychain -p "$MACOS_KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$MACOS_KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERTIFICATE_PATH" \
+            -k "$KEYCHAIN_PATH" \
+            -P "$MACOS_CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign \
+            -T /usr/bin/security
+          security set-key-partition-list \
+            -S apple-tool:,apple:,codesign: \
+            -s \
+            -k "$MACOS_KEYCHAIN_PASSWORD" \
+            "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+
+          xcrun notarytool store-credentials DriveRescueCI \
+            --key "$API_KEY_PATH" \
+            --key-id "$APP_STORE_CONNECT_KEY_ID" \
+            --issuer "$APP_STORE_CONNECT_ISSUER_ID" \
+            --keychain "$KEYCHAIN_PATH" \
+            --validate
+
+      - name: Build, sign, notarize, and validate Mac package
+        env:
+          NOTARY_PROFILE: DriveRescueCI
+        run: ./script/package_macos_release.sh
+
+      - name: Verify the archived Mac app
+        run: |
+          ARCHIVE_CHECK="$RUNNER_TEMP/archive-check"
+          rm -rf "$ARCHIVE_CHECK"
+          mkdir -p "$ARCHIVE_CHECK"
+          ditto -x -k dist/macos/DriveRescueAssistant-macOS.zip "$ARCHIVE_CHECK"
+          codesign --verify --deep --strict --verbose=2 \
+            "$ARCHIVE_CHECK/DriveRescueAssistant.app"
+          spctl --assess --type execute --verbose=2 \
+            "$ARCHIVE_CHECK/DriveRescueAssistant.app"
+
+      - name: Upload validated Mac package
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriveRescueAssistant-macos
+          path: dist/macos/DriveRescueAssistant-macOS.zip
+          if-no-files-found: error
+
+      - name: Remove temporary Mac credentials
+        if: always()
+        run: |
+          if [[ -n "${CI_KEYCHAIN_PATH:-}" && -f "$CI_KEYCHAIN_PATH" ]]; then
+            security delete-keychain "$CI_KEYCHAIN_PATH"
+          fi
+          rm -f "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP"/AuthKey_*.p8
+
   build:
     needs: macos-tests
     strategy:
@@ -94,6 +206,21 @@ jobs:
           -ExecutablePath dist/DriveRescueAssistant.exe
           -Version "0.9.${{ github.run_number }}.0"
 
+      - name: Verify Windows package outputs
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "DriveRescueAssistant-windows-x64.zip")) {
+            throw "Windows ZIP was not produced."
+          }
+          if ((Get-Item "DriveRescueAssistant-windows-x64.zip").Length -le 0) {
+            throw "Windows ZIP is empty."
+          }
+          $storePackages = @(Get-ChildItem "dist-store/*.msixupload")
+          if ($storePackages.Count -ne 1 -or $storePackages[0].Length -le 0) {
+            throw "Exactly one non-empty Microsoft Store package is required."
+          }
+
       - name: Upload Microsoft Store package
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
@@ -109,19 +236,43 @@ jobs:
         with:
           name: DriveRescueAssistant-${{ matrix.platform }}
           path: DriveRescueAssistant-*
+          if-no-files-found: error
+
+  release-integrity:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs:
+      - build
+      - macos-release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          pattern: DriveRescueAssistant-*
+          merge-multiple: true
+      - name: Validate exact release assets and create checksums
+        run: >-
+          python3 script/verify_release_assets.py release-files
+          --write-checksums
+      - name: Upload publication-approved release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-release-files
+          path: release-files/*
+          if-no-files-found: error
 
   release:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: build
+    needs: release-integrity
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
+          name: verified-release-files
           path: release-files
-          pattern: DriveRescueAssistant-*
-          merge-multiple: true
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
