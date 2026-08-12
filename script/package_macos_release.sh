@@ -4,6 +4,7 @@ set -euo pipefail
 APP_NAME="DriveRescueAssistant"
 SIGNING_IDENTITY="${SIGNING_IDENTITY:-Developer ID Application: ayodele Coker (C8QY39ZJ4G)}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-}"
+NOTARY_KEYCHAIN="${NOTARY_KEYCHAIN:-}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DERIVED_DATA="$ROOT_DIR/build/XcodeRelease"
@@ -69,9 +70,14 @@ done < <(/usr/bin/find "$STAGED_APP/Contents/Resources/DriveRescueEngine" -type 
   "$ZIP_PATH"
 
 if [[ -n "$NOTARY_PROFILE" ]]; then
-  xcrun notarytool submit "$ZIP_PATH" \
-    --keychain-profile "$NOTARY_PROFILE" \
+  notary_args=(
+    --keychain-profile "$NOTARY_PROFILE"
     --wait
+  )
+  if [[ -n "$NOTARY_KEYCHAIN" ]]; then
+    notary_args+=(--keychain "$NOTARY_KEYCHAIN")
+  fi
+  xcrun notarytool submit "$ZIP_PATH" "${notary_args[@]}"
   xcrun stapler staple "$STAGED_APP"
   # macOS can attach Finder provenance while stapling. It is not part of the
   # signed bundle, so clear it before the final strict signature assessment.
