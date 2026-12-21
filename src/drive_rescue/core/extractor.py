@@ -63,7 +63,7 @@ class SourceDisconnectedError(OSError):
         report.interruption_reason = "source_disconnected"
         super().__init__(
             "The source drive was disconnected. Reconnect the same drive, then resume "
-            "the extraction; completed folder copies are recorded in the local manifest."
+            "the extraction; completed files are recorded in the local manifest."
         )
 
 
@@ -74,7 +74,7 @@ class DestinationDisconnectedError(OSError):
         report.interruption_reason = "destination_disconnected"
         super().__init__(
             "The destination drive was disconnected or changed. Reconnect the same destination, "
-            "then resume; completed folder copies are recorded in the local manifest."
+            "then resume; completed files are recorded in the local manifest."
         )
 
 
@@ -112,10 +112,8 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
     conflict_policy = _effective_conflict_policy(options)
     if conflict_policy not in {"skip", "rename", "replace"}:
         raise ValueError(f"Unknown conflict policy: {conflict_policy}")
-    if options.verify_copies and options.compress and not options.dry_run:
-        raise ValueError("SHA-256 verification is currently available for folder extraction only.")
-    if options.resume and options.compress and not options.dry_run:
-        raise ValueError("Resume is currently available for folder extraction only.")
+    if options.resume and options.compress and options.manifest_path is None and not options.dry_run:
+        raise ValueError("ZIP resume requires a recovery manifest.")
 
     source_device = source.stat().st_dev
     destination_device = _preflight_destination_access(destination)
@@ -129,7 +127,7 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
     _raise_if_drive_changed(source, source_device, report, source=True)
     recovery_manifest = (
         RecoveryManifest.load(options.manifest_path, source)
-        if options.manifest_path is not None and not options.compress
+        if options.manifest_path is not None
         else None
     )
     preview_statuses = _classify_plan(plan, destination, recovery_manifest, options.compress)
@@ -184,6 +182,8 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
     archive: zipfile.ZipFile | None = None
     temporary_archive: Path | None = None
     final_archive: Path | None = None
+    resumed_zip_entries: set[str] = set()
+    owns_temporary_archive = False
     try:
         if options.compress:
             final_archive = _archive_path(source, destination)
@@ -199,8 +199,18 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
                     report.files_replaced += 1
             report.archive_path = final_archive
             temporary_archive = final_archive.with_suffix(final_archive.suffix + ".partial")
-            temporary_archive.unlink(missing_ok=True)
-            archive = zipfile.ZipFile(temporary_archive, mode="w", compression=zipfile.ZIP_DEFLATED)
+            if options.resume and temporary_archive.exists():
+                resumed_zip_entries = _validate_partial_zip(temporary_archive, plan, recovery_manifest, options, report)
+                mode = "a"
+            else:
+                if temporary_archive.exists():
+                    raise FileExistsError(
+                        f"A partial ZIP already exists: {temporary_archive}. "
+                        "Enable resume or choose another destination."
+                    )
+                mode = "w"
+            archive = zipfile.ZipFile(temporary_archive, mode=mode, compression=zipfile.ZIP_DEFLATED)
+            owns_temporary_archive = True
 
         manifest = recovery_manifest
         if manifest is not None and options.manifest_path is not None:
@@ -214,6 +224,7 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
             manifest,
             source_device,
             destination_device,
+            resumed_zip_entries,
         )
         if archive is not None:
             archive.close()
@@ -244,9 +255,62 @@ def extract_files(options: ExtractionOptions) -> ExtractionReport:
         if archive is not None:
             archive.close()
         if report.status not in {"complete", "complete_with_errors", "complete_with_protected_items"} and temporary_archive is not None:
-            temporary_archive.unlink(missing_ok=True)
+            if owns_temporary_archive and not options.resume:
+                temporary_archive.unlink(missing_ok=True)
 
     return report
+
+
+def _zip_entry_digest(
+    archive: zipfile.ZipFile, name: str, options: ExtractionOptions, report: ExtractionReport
+) -> str:
+    digest = hashlib.sha256()
+    with archive.open(name) as entry:
+        while True:
+            _raise_if_cancelled(options, report)
+            data = entry.read(1024 * 1024)
+            if not data:
+                break
+            digest.update(data)
+    return digest.hexdigest()
+
+
+def _validate_partial_zip(
+    path: Path,
+    plan: list[tuple[Path, Path, int]],
+    manifest: RecoveryManifest | None,
+    options: ExtractionOptions,
+    report: ExtractionReport,
+) -> set[str]:
+    planned = {relative.as_posix(): source for source, relative, _size in plan}
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = archive.namelist()
+            if len(names) != len(set(names)):
+                raise ValueError("Partial ZIP contains duplicate entries.")
+            for name in names:
+                entry = manifest.entries.get(name) if manifest else None
+                source = planned.get(name)
+                if (
+                    source is None or entry is None
+                    or entry.status not in {"pending", "copied", "verified"} or not entry.sha256
+                ):
+                    raise ValueError("Partial ZIP does not match the current recovery manifest and selection.")
+                stat = source.stat()
+                if stat.st_size != entry.source_size or stat.st_mtime_ns != entry.source_mtime_ns:
+                    raise ValueError("A source file in the partial ZIP has changed.")
+                if (
+                    _zip_entry_digest(archive, name, options, report) != entry.sha256
+                    or _sha256_file(source, options, report) != entry.sha256
+                ):
+                    raise ValueError("Partial ZIP contents do not match the source.")
+                if entry.status == "pending":
+                    entry.status = "verified" if options.verify_copies else "copied"
+            if manifest is not None and options.manifest_path is not None:
+                manifest.write(options.manifest_path)
+            return set(names)
+    except (OSError, zipfile.BadZipFile, EOFError) as exc:
+        raise ValueError("The partial ZIP cannot be validated; it has been kept unchanged.") from exc
 
 
 def _build_plan(
@@ -303,6 +367,7 @@ def _copy_plan(
     manifest: RecoveryManifest | None,
     source_device: int,
     destination_device: int,
+    resumed_zip_entries: set[str],
 ) -> None:
     files_completed = 0
     for src_file, rel_path, size in plan:
@@ -316,7 +381,37 @@ def _copy_plan(
             if not src_file.exists():
                 raise OSError("The source file is no longer available.")
             if archive is not None:
-                archive.write(src_file, rel_path.as_posix())
+                name = rel_path.as_posix()
+                if name in resumed_zip_entries:
+                    report.files_skipped += 1
+                    report.files_resumed += 1
+                    if options.verify_copies:
+                        report.files_verified += 1
+                        report.sha256_by_path[name] = manifest.entries[name].sha256
+                    files_completed += 1
+                    _emit_progress(options, report, "resumed", rel_path, files_completed, report.bytes_copied)
+                    continue
+                source_stat = src_file.stat()
+                digest = _sha256_file(src_file, options, report) if options.verify_copies or options.resume else None
+                if manifest is not None and options.manifest_path is not None and options.resume:
+                    manifest.entries[name] = ManifestEntry(
+                        source_stat.st_size, source_stat.st_mtime_ns, "pending", digest, name
+                    )
+                    manifest.write(options.manifest_path)
+                archive.write(src_file, name)
+                if digest is not None:
+                    _emit_progress(options, report, "verifying", rel_path, files_completed, report.bytes_copied)
+                    if _zip_entry_digest(archive, name, options, report) != digest:
+                        raise OSError("SHA-256 verification failed for ZIP entry.")
+                    if options.verify_copies:
+                        report.files_verified += 1
+                        report.sha256_by_path[name] = digest
+                if manifest is not None and options.manifest_path is not None and options.resume:
+                    manifest.entries[name] = ManifestEntry(
+                        source_stat.st_size, source_stat.st_mtime_ns,
+                        "verified" if options.verify_copies else "copied", digest, name,
+                    )
+                    manifest.write(options.manifest_path)
             else:
                 dest_file = destination / rel_path
                 source_stat = src_file.stat()
@@ -380,6 +475,8 @@ def _copy_plan(
         except OSError as exc:
             _raise_if_drive_changed(report.source, source_device, report, source=True)
             _raise_if_drive_changed(destination, destination_device, report, source=False)
+            if archive is not None:
+                raise
             _record_os_error(report, src_file, exc)
         files_completed += 1
         _emit_progress(options, report, "copying", rel_path, files_completed, report.bytes_copied)

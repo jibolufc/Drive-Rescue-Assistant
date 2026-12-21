@@ -1001,8 +1001,10 @@ final class DriveStore {
                 "\(summary.filesCopied) completed file\(summary.filesCopied == 1 ? "" : "s") were kept."
             )
         }
-        if summary.compressed {
+        if summary.compressed && !summary.resume {
             lines.append("The incomplete ZIP archive was removed; ZIP extraction must restart.")
+        } else if summary.compressed {
+            lines.append("If created, the incomplete ZIP archive was kept for a possible resume.")
         } else if let manifestPath = summary.manifestPath, !manifestPath.isEmpty {
             lines.append("Resume record: \(manifestPath)")
         }
@@ -1015,7 +1017,7 @@ final class DriveStore {
             lines.append("\(summary.filesCopied) completed file\(summary.filesCopied == 1 ? "" : "s") were kept.")
         }
         if summary.compressed {
-            lines.append("The incomplete ZIP archive was removed.")
+            lines.append(summary.resume ? "If created, the incomplete ZIP archive was kept for a possible resume." : "The incomplete ZIP archive was removed.")
         }
         if let reportPath = summary.reportPath {
             lines.append("Report: \(reportPath)")

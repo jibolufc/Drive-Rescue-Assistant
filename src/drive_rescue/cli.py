@@ -78,7 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     extract.add_argument(
         "--resume",
         action="store_true",
-        help="Resume matching completed folder copies recorded in the local recovery manifest.",
+        help="Resume matching completed files using the local recovery manifest.",
     )
     extract.add_argument("--report-dir", help="Where JSON reports are written. Defaults to a folder in the destination.")
     extract.add_argument("--events-json", action="store_true", help=argparse.SUPPRESS)

@@ -13,6 +13,7 @@ import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+from . import __version__
 from .core.extractor import (
     DestinationCompatibilityError,
     DestinationDisconnectedError,
@@ -176,7 +177,7 @@ class DriveRescueDesktop(tk.Tk):
     def show_about(self) -> None:
         messagebox.showinfo(
             "About Drive Rescue Assistant",
-            "Drive Rescue Assistant v0.9.0\n\n"
+            f"Drive Rescue Assistant v{__version__}\n\n"
             "Preview readable files and copy what you select to a separate destination. "
             "The source is not modified by the normal rescue workflow.\n\n"
             "MIT License. This app does not guarantee recovery from damaged, deleted, "
@@ -480,7 +481,7 @@ class DriveRescueDesktop(tk.Tk):
             return
         self.cancel_event.set()
         self.cancel_button.configure(state="disabled")
-        self.status_var.set("Cancelling safely. A partial ZIP will not be kept...")
+        self.status_var.set("Cancelling safely. Please wait...")
 
     @staticmethod
     def _perform_extraction(options: ExtractionOptions) -> tuple[str, ExtractionReport]:
@@ -553,14 +554,6 @@ class DriveRescueDesktop(tk.Tk):
 
     def _sync_reliability_options(self) -> None:
         self._clear_preview()
-        if self.compress_var.get():
-            self.verify_var.set(False)
-            self.resume_var.set(False)
-            self.verify_check.configure(state="disabled")
-            self.resume_check.configure(state="disabled")
-        else:
-            self.verify_check.configure(state="normal")
-            self.resume_check.configure(state="normal")
 
     def _show_preview(self, items: list[PreviewItem]) -> None:
         self._clear_preview()

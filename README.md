@@ -24,11 +24,11 @@ The current v0.9 release-candidate build is intentionally conservative:
 - Group previewed files by folder, with search and selected-size totals before copying.
 - Allow an opt-in My Drives list on macOS; it is local to that Mac, stores no file contents, and never guesses a drive identity after reconnection.
 
-Reliable Rescue in v0.5 adds optional SHA-256 verification for
-folder copies. Verified file digests are written only to the local extraction
-report. Folder output also records an atomic local recovery manifest so matching
-completed files can be resumed after interruption. ZIP verification and resume
-are not enabled yet. Existing destination files default to Skip; Keep Both uses
+The v0.9.1 release candidate adds optional SHA-256 verification for folder and
+ZIP copies. A local recovery manifest records completed files for resuming an
+interrupted copy; ZIP resume also requires the matching partial archive. An
+unusable or changed partial archive is retained rather than overwritten.
+Existing destination files default to Skip; Keep Both uses
 a recovered filename, while Replace must be chosen explicitly. If a source or
 destination disconnects, extraction stops before the missing mount path can
 point to another disk; reconnect the same drive and run again with Resume
@@ -89,7 +89,7 @@ xcodebuild -project DriveRescueAssistant.xcodeproj -scheme DriveRescueAssistant 
 
 The app keeps the same safety model as the CLI: scan, inspect, preview extraction, and extract readable files. It does not delete, repair, format, or force-mount drives.
 
-Preview and extraction can be limited to all files, documents, photos, videos, audio, or archives. The app can also write matched files into a ZIP archive to save destination space. Folder extraction can optionally verify each copied file with SHA-256 and resume matching completed files from a local recovery manifest; these options are unavailable when ZIP output is selected.
+Preview and extraction can be limited to all files, documents, photos, videos, audio, or archives. The app can also write matched files into a ZIP archive to save destination space. Folder and ZIP copies can optionally be verified with SHA-256 and resumed using a local recovery manifest and, for ZIPs, the partial archive.
 
 v0.6 uses one Copy Readable Files workspace. Selecting a connected drive fills the source, while Choose Drive or Folder supports camera cards and ordinary folders without introducing a separate mode. Files copy directly from source to destination without being staged on the Mac.
 

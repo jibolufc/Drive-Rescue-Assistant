@@ -586,7 +586,7 @@ class ExtractorTests(unittest.TestCase):
                 hashlib.sha256(payload).hexdigest(),
             )
 
-    def test_sha256_verification_is_rejected_for_zip_output(self):
+    def test_sha256_verification_is_available_for_zip_output(self):
         with TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             source = tmp_path / "source"
@@ -594,17 +594,16 @@ class ExtractorTests(unittest.TestCase):
             source.mkdir()
             (source / "keep.txt").write_text("keep", encoding="utf-8")
 
-            with self.assertRaisesRegex(ValueError, "folder extraction only"):
-                extract_files(
-                    ExtractionOptions(
-                        source=source,
-                        destination=destination,
-                        compress=True,
-                        verify_copies=True,
-                    )
+            report = extract_files(
+                ExtractionOptions(
+                    source=source,
+                    destination=destination,
+                    compress=True,
+                    verify_copies=True,
                 )
+            )
 
-            self.assertFalse(destination.exists())
+            self.assertEqual(report.files_verified, 1)
 
     def test_manifest_resumes_completed_folder_copies(self):
         with TemporaryDirectory() as tmp:

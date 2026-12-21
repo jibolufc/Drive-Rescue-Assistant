@@ -207,25 +207,21 @@ struct DetailView: View {
             }
             .toggleStyle(.checkbox)
             .disabled(store.isExtractionActive)
-            .onChange(of: store.compressOutput) { _, compressed in
+            .onChange(of: store.compressOutput) { _, _ in
                 store.clearPreview()
-                if compressed {
-                    store.verifyCopies = false
-                    store.resumeExtractions = false
-                }
             }
 
             Toggle(isOn: $store.verifyCopies) {
                 Label("Verify copied files", systemImage: "checkmark.shield")
             }
             .toggleStyle(.checkbox)
-            .disabled(store.isExtractionActive || store.compressOutput)
+            .disabled(store.isExtractionActive)
 
             Toggle(isOn: $store.resumeExtractions) {
                 Label("Resume completed files", systemImage: "arrow.clockwise")
             }
             .toggleStyle(.checkbox)
-            .disabled(store.isExtractionActive || store.compressOutput)
+            .disabled(store.isExtractionActive)
         }
     }
 
